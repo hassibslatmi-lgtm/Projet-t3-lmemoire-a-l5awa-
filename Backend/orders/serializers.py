@@ -34,7 +34,8 @@ class OrderSerializer(serializers.ModelSerializer):
             'id', 'buyer', 'buyer_name', 'farmer', 'farmer_name', 'farmer_phone',
             'farmer_address', 'transporter', 'transporter_name', 'transporter_phone', 'vehicle_name',
             'pickup_address', 'shipping_address', 'phone_number', 
-            'status', 'is_paid', 'total_amount', 'items', 'created_at', 'quantity', 'product_name'
+            'status', 'is_paid', 'total_amount', 'items', 'created_at', 'quantity', 'product_name',
+            'is_authorized', 'authorization_id', 'authorized_at'
         ]
 
     def get_quantity(self, obj):

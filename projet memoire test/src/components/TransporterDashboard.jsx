@@ -274,7 +274,16 @@ export default function TransporterDashboard() {
                         </div>
                       </div>
                       <div className="p-6 md:p-8 flex-1 flex flex-col gap-2 justify-center border-r border-outline-variant/30">
-                        <p className="text-xs font-bold text-slate-400 tracking-widest uppercase mb-1">Current Cargo</p>
+                        <div className="flex justify-between items-center mb-1">
+                          <p className="text-xs font-bold text-slate-400 tracking-widest uppercase">Current Cargo</p>
+                          <button 
+                            onClick={(e) => { e.stopPropagation(); navigate('/transporter/missions', { state: { mission: activeMission, openPermit: true } }); }}
+                            className="flex items-center gap-1.5 px-3 py-1.5 bg-green-600 text-white font-bold text-[10px] uppercase rounded-lg hover:shadow-lg transition-all cursor-pointer"
+                          >
+                            <span className="material-symbols-outlined text-sm">description</span>
+                            Permit
+                          </button>
+                        </div>
                         <h3 className="text-2xl font-black text-slate-800 leading-tight">Order #{activeMission.id}</h3>
                         
                         <div className="mt-4 space-y-3">

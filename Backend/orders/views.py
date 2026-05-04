@@ -174,8 +174,16 @@ def accept_mission(request, order_id):
     
     order.transporter = request.user
     order.status = 'shipped' 
+    
+    # Generate Transport Authorization
+    import uuid
+    import datetime
+    order.is_authorized = True
+    order.authorization_id = f"AG-AUTH-{uuid.uuid4().hex[:8].upper()}"
+    order.authorized_at = datetime.datetime.now()
+    
     order.save()
-    return Response({"message": "تم قبول المهمة بنجاح", "status": order.status})
+    return Response({"message": "تم قبول المهمة بنجاح", "status": order.status, "auth_id": order.authorization_id})
 
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])

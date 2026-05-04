@@ -33,6 +33,11 @@ class Order(models.Model):
     
     chargily_invoice_id = models.CharField(max_length=255, null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
+    
+    # Transport Permit Specifics
+    is_authorized = models.BooleanField(default=False)
+    authorization_id = models.CharField(max_length=100, null=True, blank=True, unique=True)
+    authorized_at = models.DateTimeField(null=True, blank=True)
 
     def __str__(self):
         return f"Order #{self.id} - {self.status}"

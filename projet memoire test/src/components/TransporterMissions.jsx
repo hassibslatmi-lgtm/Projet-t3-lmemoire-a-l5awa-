@@ -8,12 +8,19 @@ export default function TransporterMissions() {
   const location = useLocation();
   const [mission, setMission] = useState(location.state?.mission || null);
   const [loading, setLoading] = useState(!mission);
+  const [showPermitModal, setShowPermitModal] = useState(false);
   
   const profilePic = 'https://images.unsplash.com/photo-1541703138379-99a3c9b74074?auto=format&fit=crop&q=80&w=300';
   
   // Statuses: 'placed', 'on_way', 'delivered'
   const [currentStatus, setCurrentStatus] = useState(mission?.status === 'delivered' ? 'delivered' : (mission?.status === 'shipped' ? 'on_way' : 'placed'));
   const [transportFee, setTransportFee] = useState(mission?.total_amount || '');
+
+  useEffect(() => {
+    if (location.state?.openPermit && mission) {
+      setShowPermitModal(true);
+    }
+  }, [location.state, mission]);
 
   useEffect(() => {
     if (!mission) {
@@ -47,6 +54,162 @@ export default function TransporterMissions() {
       }
     } else {
       setCurrentStatus(newStatus);
+    }
+  };
+
+  const handlePrintPermit = (missionData) => {
+    const printWindow = window.open('', '_blank');
+    const today = new Date().toLocaleDateString();
+    
+    // Generate simple Barcode SVG
+    const barcodeSvg = `
+      <svg width="200" height="60" xmlns="http://www.w3.org/2000/svg">
+        <rect width="200" height="60" fill="white"/>
+        ${Array.from({length: 40}).map((_, i) => `
+          <rect x="${10 + i*4.5}" y="10" width="${Math.random() > 0.5 ? 2 : 1}" height="40" fill="black"/>
+        `).join('')}
+      </svg>
+    `;
+
+    printWindow.document.write(`
+      <html>
+        <head>
+          <title>Transport Permit - ${missionData.id}</title>
+          <style>
+            @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;700;900&display=swap');
+            body { font-family: 'Inter', sans-serif; padding: 40px; color: #1e293b; line-height: 1.5; }
+            .header { text-align: center; border-bottom: 4px double #166534; padding-bottom: 20px; margin-bottom: 30px; }
+            .ministry { font-weight: 900; text-transform: uppercase; letter-spacing: 2px; color: #166534; margin-bottom: 5px; font-size: 18px; }
+            .doc-title { font-size: 28px; font-weight: 900; margin: 10px 0; color: #0f172a; }
+            .permit-number { font-family: monospace; font-weight: bold; color: #166534; background: #f0fdf4; padding: 5px 15px; border-radius: 5px; }
+            
+            .badge-container { display: flex; justify-content: space-between; align-items: center; margin-bottom: 40px; }
+            .verification-badge { border: 3px solid #166534; color: #166534; padding: 10px 20px; font-weight: 900; border-radius: 50%; transform: rotate(-15deg); font-size: 14px; text-align: center; width: 100px; height: 100px; display: flex; items-center; justify-center; }
+            
+            .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 30px; margin-bottom: 40px; }
+            .section { border: 1px solid #e2e8f0; padding: 20px; rounded: 10px; }
+            .section-title { font-size: 12px; font-weight: 900; text-transform: uppercase; color: #64748b; margin-bottom: 10px; border-bottom: 1px solid #f1f5f9; padding-bottom: 5px; display: flex; align-items: center; gap: 8px; }
+            
+            .details p { margin: 5px 0; font-size: 14px; font-weight: 500; }
+            .details span { color: #64748b; font-weight: 400; font-size: 12px; display: block; }
+            
+            .cargo-table { w-full border-collapse: collapse; margin-top: 20px; }
+            .cargo-table th { background: #f8fafc; text-align: left; padding: 12px; font-size: 11px; text-transform: uppercase; border-bottom: 2px solid #e2e8f0; }
+            .cargo-table td { padding: 12px; font-size: 14px; border-bottom: 1px solid #f1f5f9; font-weight: 700; }
+            
+            .footer { margin-top: 60px; padding-top: 20px; border-top: 1px solid #e2e8f0; display: flex; justify-content: space-between; align-items: flex-end; }
+            .barcode { text-align: center; }
+            .signature { text-align: center; border-top: 1px solid #94a3b8; width: 200px; padding-top: 10px; font-size: 12px; font-weight: bold; }
+            
+            @media print {
+              body { padding: 0; }
+              button { display: none; }
+            }
+          </style>
+        </head>
+        <body>
+          <div class="header">
+            <div class="ministry">People's Democratic Republic of Algeria</div>
+            <div style="font-weight: 700; font-size: 14px; color: #475569;">Ministry of Agriculture & Rural Development</div>
+            <h1 class="doc-title">TRANSPORT AUTHORIZATION</h1>
+            <div class="permit-number">REF: ${missionData.authorization_id || `AUT-TR-2026-${missionData.id}`}</div>
+          </div>
+
+          <div class="badge-container">
+            <div>
+              <p style="font-size: 14px; font-weight: bold; margin: 0;">Date of Issue: ${missionData.authorized_at ? new Date(missionData.authorized_at).toLocaleDateString() : today}</p>
+              <p style="font-size: 12px; color: #64748b; margin: 0;">Valid for 48 hours from issuance</p>
+            </div>
+            <div class="verification-badge">VERIFIED<br>OFFICIAL</div>
+          </div>
+
+          <div class="grid">
+            <div class="section">
+              <div class="section-title">ORIGIN (FARMER)</div>
+              <div class="details">
+                <p><span>Name / Entity:</span> ${missionData.farmer_name || 'AgriGov Registered Farmer'}</p>
+                <p><span>Pickup Location:</span> ${missionData.pickup_address || missionData.pickup || 'Verified Farm'}</p>
+                <p><span>Contact Phone:</span> ${missionData.farmer_phone || 'N/A'}</p>
+              </div>
+            </div>
+            <div class="section">
+              <div class="section-title">DESTINATION (BUYER)</div>
+              <div class="details">
+                <p><span>Full Name:</span> ${missionData.buyer_name || 'Registered Buyer'}</p>
+                <p><span>Delivery Address:</span> ${missionData.shipping_address || missionData.delivery}</p>
+                <p><span>Recipient Phone:</span> ${missionData.phone_number || 'N/A'}</p>
+              </div>
+            </div>
+            <div class="section" style="grid-column: span 2;">
+              <div class="section-title">LOGISTICS PROVIDER (TRANSPORTER)</div>
+              <div class="grid" style="grid-template-columns: 1fr 1fr; gap: 0; margin-bottom: 0; border: none;">
+                <div class="details">
+                  <p><span>Driver Name:</span> ${missionData.transporter_name || 'Authorized Carrier'}</p>
+                  <p><span>Vehicle Description:</span> ${missionData.vehicle_name || 'Light Truck'}</p>
+                </div>
+                <div class="details">
+                  <p><span>Contact Number:</span> ${missionData.transporter_phone || 'N/A'}</p>
+                  <p><span>Authorization ID:</span> AG-TR-${missionData.id}-SEC</p>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="section">
+            <div class="section-title">CARGO DESCRIPTION</div>
+            <table class="cargo-table" style="width: 100%;">
+              <thead>
+                <tr>
+                  <th>Description of Goods</th>
+                  <th style="text-align: center;">Total Quantity</th>
+                  <th style="text-align: right;">Verified Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>Verified Agricultural Products (Order #${missionData.id})</td>
+                  <td style="text-align: center;">${missionData.quantity || 'Bulk Load'} Units</td>
+                  <td style="text-align: right; color: #166534;">CERTIFIED</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div class="footer">
+            <div class="barcode">
+              ${barcodeSvg}
+              <p style="font-size: 10px; font-family: monospace; margin: 0;">SCAN TO VERIFY AUTHENTICITY</p>
+            </div>
+            <div class="signature">
+              STAMP & SIGNATURE<br>
+              <span style="font-size: 10px; font-weight: normal; color: #64748b;">AgriGov Digital Oversight Authority</span>
+            </div>
+          </div>
+          
+          <script>
+            window.onload = function() {
+              window.print();
+              window.onafterprint = function() { window.close(); };
+            };
+          </script>
+        </body>
+      </html>
+    `);
+    printWindow.document.close();
+  };
+
+  const handleDownloadPDF = (elementId, filename) => {
+    const element = document.getElementById(elementId);
+    if (!element) return;
+    const opt = {
+      margin: 10,
+      filename: `${filename}.pdf`,
+      image: { type: 'jpeg', quality: 0.98 },
+      html2canvas: { scale: 2, useCORS: true },
+      jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' }
+    };
+    if (window.html2pdf) {
+      window.html2pdf().from(element).set(opt).save();
     }
   };
 
@@ -168,7 +331,16 @@ export default function TransporterMissions() {
                         )}
                         <h3 className="text-lg font-bold mt-2 text-slate-800">Mission #MS-849{mission.id}</h3>
                       </div>
-                      <span className="material-symbols-outlined text-primary">local_shipping</span>
+                      <div className="flex flex-col gap-2 items-end">
+                        <span className="material-symbols-outlined text-primary">local_shipping</span>
+                        <button 
+                          onClick={() => setShowPermitModal(true)}
+                          className="flex items-center gap-1.5 px-3 py-1.5 bg-green-600 text-white font-bold text-[10px] uppercase rounded-lg hover:shadow-lg transition-all cursor-pointer"
+                        >
+                          <span className="material-symbols-outlined text-sm">description</span>
+                          Permit
+                        </button>
+                      </div>
                     </div>
 
                     <div className="space-y-4 pt-2">
@@ -351,6 +523,194 @@ export default function TransporterMissions() {
           </div>
         </main>
       </div>
+
+      {/* --- Transport Permit Modal (High Fidelity) --- */}
+      {showPermitModal && mission && (
+        <div className="fixed inset-0 z-[110] flex items-center justify-center bg-black/60 backdrop-blur-md p-4 animate-in fade-in zoom-in duration-300">
+          <div className="bg-white w-full max-w-4xl max-h-[95vh] rounded-[2rem] shadow-2xl overflow-hidden flex flex-col relative">
+            
+            {/* Header */}
+            <div className="px-8 py-6 border-b border-slate-100 flex items-center justify-between bg-slate-50/50">
+              <div className="flex items-center gap-4">
+                <div className="p-3 bg-green-100 rounded-xl">
+                  <span className="material-symbols-outlined text-green-700 text-2xl">verified_user</span>
+                </div>
+                <div>
+                  <h2 className="text-xl font-black text-slate-800">Digital Transport Permit</h2>
+                  <p className="text-xs text-slate-500 font-bold uppercase tracking-wider">Order Authorization ID: TR-${mission.id}</p>
+                </div>
+              </div>
+              <div className="flex items-center gap-3">
+                <button 
+                  onClick={() => handlePrintPermit(mission)}
+                  className="flex items-center gap-2 px-5 py-2.5 border border-slate-900 text-slate-900 font-bold text-xs rounded-xl hover:bg-slate-50 transition-all cursor-pointer"
+                >
+                  <span className="material-symbols-outlined text-lg">print</span>
+                  Print
+                </button>
+                <button 
+                  onClick={() => handleDownloadPDF('permit-content', `Transport_Permit_${mission.id}`)}
+                  className="flex items-center gap-2 px-5 py-2.5 bg-slate-900 text-white font-bold text-xs rounded-xl hover:shadow-lg transition-all cursor-pointer"
+                >
+                  <span className="material-symbols-outlined text-lg">download</span>
+                  PDF
+                </button>
+                <button onClick={() => setShowPermitModal(false)} className="w-10 h-10 flex items-center justify-center text-slate-400 hover:bg-slate-100 rounded-full transition-colors cursor-pointer">
+                  <span className="material-symbols-outlined">close</span>
+                </button>
+              </div>
+            </div>
+
+            {/* Scrollable Content (Permit Preview) */}
+            <div className="overflow-y-auto flex-1 p-8 bg-slate-100/30">
+              <div id="permit-content" className="bg-white mx-auto shadow-sm border border-slate-200 rounded-xl p-10 max-w-[800px] min-h-[1000px] flex flex-col">
+                
+                {/* Official Header */}
+                <div className="text-center border-b-2 border-slate-800 pb-6 mb-8">
+                  <h3 className="text-sm font-black text-slate-400 uppercase tracking-[0.3em] mb-2">People's Democratic Republic of Algeria</h3>
+                  <h4 className="text-xs font-bold text-slate-600 mb-4">Ministry of Agriculture & Rural Development</h4>
+                  <h1 className="text-3xl font-black text-slate-900 mb-1">TRANSPORT PERMIT</h1>
+                  <p className="text-sm font-mono font-bold text-green-700 bg-green-50 inline-block px-3 py-1 rounded">{mission.authorization_id || `AGRI-AUTH-TRANS-2026-${mission.id}`}</p>
+                </div>
+
+                {/* Stamp & Status */}
+                <div className="flex justify-between items-center mb-10">
+                  <div className="space-y-1">
+                    <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Issuance Date</p>
+                    <p className="font-bold text-slate-800">{mission.authorized_at ? new Date(mission.authorized_at).toLocaleDateString() : new Date().toLocaleDateString()}</p>
+                  </div>
+                  <div className="w-24 h-24 border-4 border-green-700/30 rounded-full flex items-center justify-center rotate-[-15deg]">
+                    <div className="text-center">
+                      <p className="text-[8px] font-black text-green-700 uppercase leading-none">AgriGov</p>
+                      <p className="text-[12px] font-black text-green-700 uppercase">VERIFIED</p>
+                      <p className="text-[8px] font-black text-green-700 uppercase leading-none">Official</p>
+                    </div>
+                  </div>
+                  <div className="space-y-1 text-right">
+                    <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Validity</p>
+                    <p className="font-bold text-green-700">48 HOURS</p>
+                  </div>
+                </div>
+
+                {/* Details Grid */}
+                <div className="grid grid-cols-2 gap-8 mb-10">
+                  <div className="p-6 bg-slate-50 rounded-2xl border border-slate-100">
+                    <h5 className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-4 flex items-center gap-2">
+                      <span className="material-symbols-outlined text-xs">location_on</span>
+                      Pickup Origin
+                    </h5>
+                    <div className="space-y-3">
+                      <div>
+                        <p className="text-[9px] font-bold text-slate-500 uppercase">Supplier</p>
+                        <p className="text-sm font-black text-slate-800">{mission.farmer_name || 'Registered Farmer'}</p>
+                      </div>
+                      <div>
+                        <p className="text-[9px] font-bold text-slate-500 uppercase">Location</p>
+                        <p className="text-sm font-bold text-slate-600">{mission.pickup_address || mission.pickup || 'Verified Pickup Point'}</p>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="p-6 bg-slate-50 rounded-2xl border border-slate-100">
+                    <h5 className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-4 flex items-center gap-2">
+                      <span className="material-symbols-outlined text-xs">flag</span>
+                      Final Destination
+                    </h5>
+                    <div className="space-y-3">
+                      <div>
+                        <p className="text-[9px] font-bold text-slate-500 uppercase">Consignee</p>
+                        <p className="text-sm font-black text-slate-800">{mission.buyer_name || 'Registered Buyer'}</p>
+                      </div>
+                      <div>
+                        <p className="text-[9px] font-bold text-slate-500 uppercase">Address</p>
+                        <p className="text-sm font-bold text-slate-600">{mission.shipping_address || mission.delivery}</p>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="col-span-2 p-6 border-2 border-slate-100 rounded-2xl">
+                    <h5 className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-4 flex items-center gap-2">
+                      <span className="material-symbols-outlined text-xs">local_shipping</span>
+                      Authorized Logistics Agent
+                    </h5>
+                    <div className="grid grid-cols-3 gap-4">
+                      <div>
+                        <p className="text-[9px] font-bold text-slate-500 uppercase">Carrier Name</p>
+                        <p className="text-sm font-black text-slate-800">{mission.transporter_name || 'AgriGov Partner'}</p>
+                      </div>
+                      <div>
+                        <p className="text-[9px] font-bold text-slate-500 uppercase">Vehicle Plate/ID</p>
+                        <p className="text-sm font-black text-slate-800">{mission.vehicle_name || 'T-842-AG'}</p>
+                      </div>
+                      <div>
+                        <p className="text-[9px] font-bold text-slate-500 uppercase">License Reference</p>
+                        <p className="text-sm font-black text-slate-800">TR-AUTH-100{mission.id}</p>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Cargo Table */}
+                <div className="mb-10 flex-1">
+                   <h5 className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-4">Verified Cargo Details</h5>
+                   <table className="w-full text-left">
+                     <thead className="bg-slate-50">
+                       <tr>
+                         <th className="px-4 py-3 text-[10px] font-black text-slate-500 uppercase">Item Description</th>
+                         <th className="px-4 py-3 text-[10px] font-black text-slate-500 uppercase text-center">Unit</th>
+                         <th className="px-4 py-3 text-[10px] font-black text-slate-500 uppercase text-right">Verification</th>
+                       </tr>
+                     </thead>
+                     <tbody className="divide-y divide-slate-100">
+                       <tr>
+                         <td className="px-4 py-4">
+                           <p className="text-sm font-black text-slate-800">Agricultural Goods (Bulk Load)</p>
+                           <p className="text-[10px] text-slate-400">Order Ref: #${mission.id}</p>
+                         </td>
+                         <td className="px-4 py-4 text-center font-bold text-slate-700">{mission.quantity || '1'} KG</td>
+                         <td className="px-4 py-4 text-right">
+                           <span className="px-2 py-1 bg-green-50 text-green-700 text-[10px] font-black rounded uppercase">Authorized</span>
+                         </td>
+                       </tr>
+                     </tbody>
+                   </table>
+                </div>
+
+                {/* Footer QR */}
+                <div className="mt-auto pt-10 border-t border-slate-100 flex items-center justify-between">
+                  <div className="flex items-center gap-4">
+                    <div className="w-20 h-20 bg-white border border-slate-200 p-2 rounded-lg">
+                       <svg width="100%" height="100%" viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg">
+                        <rect width="100%" height="100%" fill="white"/>
+                        <path d="M10 10h10v10H10zM10 30h10v10H10zM30 10h10v10H30zM50 50h40v40H50z" fill="black"/>
+                        <path d="M70 10h20v20H70zM10 70h20v20H10z" fill="#166534"/>
+                      </svg>
+                    </div>
+                    <div>
+                      <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Digital Verification</p>
+                      <p className="text-[9px] font-mono font-bold text-slate-500">Scan code to verify transport permit on AgriGov Blockchain</p>
+                    </div>
+                  </div>
+                  <div className="text-right">
+                    <p className="text-[10px] font-black text-slate-400 uppercase mb-1">Generated by AgriGov Oversight</p>
+                    <p className="text-[9px] italic text-slate-400">Official Document &bull; 2026 Platform Version</p>
+                  </div>
+                </div>
+
+              </div>
+            </div>
+
+            {/* Footer Actions */}
+            <div className="px-8 py-5 border-t border-slate-100 flex items-center justify-between bg-white">
+              <p className="text-[11px] text-slate-400 font-medium">This permit is legally binding under the Ministry of Agriculture digital framework.</p>
+              <button onClick={() => setShowPermitModal(false)} className="px-6 py-2 bg-slate-100 text-slate-600 font-bold text-sm rounded-xl hover:bg-slate-200 transition-all cursor-pointer">
+                Close Preview
+              </button>
+            </div>
+
+          </div>
+        </div>
+      )}
     </div>
   );
 }

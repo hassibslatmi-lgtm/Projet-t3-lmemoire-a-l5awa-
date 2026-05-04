@@ -220,6 +220,21 @@ export default function BuyerDashboard() {
     }, 1800);
   };
 
+  const handleDownloadPDF = (elementId, filename) => {
+    const element = document.getElementById(elementId);
+    if (!element) return;
+    const opt = {
+      margin: 10,
+      filename: `${filename}.pdf`,
+      image: { type: 'jpeg', quality: 0.98 },
+      html2canvas: { scale: 2, useCORS: true },
+      jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' }
+    };
+    if (window.html2pdf) {
+      window.html2pdf().from(element).set(opt).save();
+    }
+  };
+
   const navItems = [
     { key: 'profile', label: 'Manage Profile', icon: 'person' },
     { key: 'orders', label: 'My Orders', icon: 'receipt_long' },
@@ -799,12 +814,20 @@ export default function BuyerDashboard() {
                 <h2 className="text-2xl font-black">Order Details</h2>
                 <p className="text-white/80 text-sm font-bold opacity-90 uppercase tracking-widest mt-0.5">Order #{selectedOrder.id}</p>
               </div>
-              <button onClick={() => setSelectedOrder(null)} className="w-12 h-12 rounded-full hover:bg-white/10 flex items-center justify-center transition-all hover:scale-110 active:scale-95">
-                <span className="material-symbols-outlined text-2xl font-black">close</span>
-              </button>
+              <div className="flex items-center gap-3">
+                <button 
+                  onClick={() => handleDownloadPDF('buyer-order-details', `Order_Summary_${selectedOrder.id}`)}
+                  className="w-12 h-12 rounded-full bg-white/20 hover:bg-white/30 flex items-center justify-center transition-all hover:scale-110 active:scale-95 text-white"
+                >
+                  <span className="material-symbols-outlined text-2xl">download</span>
+                </button>
+                <button onClick={() => setSelectedOrder(null)} className="w-12 h-12 rounded-full hover:bg-white/10 flex items-center justify-center transition-all hover:scale-110 active:scale-95 text-white">
+                  <span className="material-symbols-outlined text-2xl font-black">close</span>
+                </button>
+              </div>
             </div>
 
-            <div className="p-8 max-h-[75vh] overflow-y-auto space-y-8 scrollbar-hide">
+            <div id="buyer-order-details" className="p-8 max-h-[75vh] overflow-y-auto space-y-8 scrollbar-hide bg-white">
               {/* --- 1. Order Status Stepper --- */}
               <div className="bg-surface-container-low/50 p-6 rounded-[2rem] border border-outline-variant/20">
                 <div className="flex justify-between items-center relative px-2">

@@ -142,16 +142,46 @@ export default function BuyerStockPurchases({ orders = [] }) {
     return { totalInventoryCost, expectedSalesValue, potentialProfit, stockDistribution, monthlyData };
   }, [stock, orders]);
 
+  const [showInvoice, setShowInvoice] = useState(false);
+
+  const handlePrint = () => {
+    window.print();
+  };
+
   const handleExport = () => {
-    const headers = ['ID', 'Product', 'Supplier', 'Quantity', 'Total', 'Date'];
-    const rows = filteredPurchases.map(o => [o.id, o.product_name, o.farmer_name, o.quantity, o.total_amount, new Date(o.created_at).toLocaleDateString()]);
-    const csvContent = [headers, ...rows].map(r => r.join(',')).join('\n');
+    const headers = ['ID', 'Product', 'Supplier', 'Quantity', 'Total (DZD)', 'Date'];
+    const rows = filteredPurchases.map(o => [
+      o.id, 
+      o.product_name, 
+      o.farmer_name, 
+      o.quantity, 
+      o.total_amount, 
+      new Date(o.created_at).toLocaleDateString()
+    ]);
+    
+    // Improved CSV with BOM for Excel compatibility
+    const csvContent = [headers, ...rows].map(r => r.map(cell => `"${cell}"`).join(',')).join('\n');
     const blob = new Blob(['\uFEFF' + csvContent], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = `Buyer_Purchases_${new Date().toISOString().split('T')[0]}.csv`;
+    link.download = `Purchase_Report_${dateFilter}_${new Date().toISOString().split('T')[0]}.csv`;
     link.click();
+  };
+
+  const handleDownloadPDF = (elementId, filename) => {
+    const element = document.getElementById(elementId);
+    if (!element) return;
+    const opt = {
+      margin: 10,
+      filename: `${filename}.pdf`,
+      image: { type: 'jpeg', quality: 0.98 },
+      html2canvas: { scale: 2, useCORS: true },
+      jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' }
+    };
+    if (window.html2pdf) {
+      window.html2pdf().from(element).set(opt).save();
+    }
   };
 
   // --- Pricing Automation ---
@@ -183,10 +213,12 @@ export default function BuyerStockPurchases({ orders = [] }) {
     }));
   };
 
+  const totalInvoiceAmount = filteredPurchases.reduce((sum, o) => sum + parseFloat(o.total_amount), 0);
+
   return (
     <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500">
-      {/* ... (existing header code) ... */}
-      <div className="bg-surface p-6 rounded-2xl border border-outline-variant/30 shadow-sm flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+      {/* --- Page Header & Tabs --- */}
+      <div className="bg-surface p-6 rounded-2xl border border-outline-variant/30 shadow-sm flex flex-col md:flex-row items-start md:items-center justify-between gap-4 no-print">
         <div>
           <h1 className="text-2xl font-black text-on-surface flex items-center gap-2">
             <span className="material-symbols-outlined text-primary">inventory</span>
@@ -216,12 +248,12 @@ export default function BuyerStockPurchases({ orders = [] }) {
       {activeTab === 'inventory' && (
         <>
           {/* --- KPI Cards --- */}
-          <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-4 gap-4 no-print">
             {[
               { label: 'Inventory Value (Cost)', value: analytics.totalInventoryCost, icon: 'account_balance_wallet', color: 'text-blue-600', bg: 'bg-blue-100' },
               { label: 'Expected Revenue', value: analytics.expectedSalesValue, icon: 'payments', color: 'text-emerald-600', bg: 'bg-emerald-100' },
               { label: 'Potential Profit', value: analytics.potentialProfit, icon: 'trending_up', color: 'text-violet-600', bg: 'bg-violet-100' },
-              { label: 'Total Purchases', value: orders.reduce((s,o) => s + parseFloat(o.total_amount), 0), icon: 'shopping_cart', color: 'text-amber-600', bg: 'bg-amber-100' },
+              { label: 'Filtered Purchases', value: totalInvoiceAmount, icon: 'shopping_cart', color: 'text-amber-600', bg: 'bg-amber-100' },
             ].map((card, i) => (
               <div key={i} className="bg-surface p-5 rounded-2xl border border-outline-variant/30 shadow-sm">
                 <div className={`w-10 h-10 ${card.bg} ${card.color} rounded-xl flex items-center justify-center mb-3`}>
@@ -234,7 +266,7 @@ export default function BuyerStockPurchases({ orders = [] }) {
           </div>
 
           {/* --- Charts Section --- */}
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 no-print">
             <div className="bg-surface p-6 rounded-2xl border border-outline-variant/30 shadow-sm">
               <h2 className="text-lg font-black text-on-surface mb-6 flex items-center gap-2">
                 <span className="material-symbols-outlined text-primary">bar_chart</span>
@@ -272,7 +304,7 @@ export default function BuyerStockPurchases({ orders = [] }) {
           </div>
 
           {/* --- Stock Management --- */}
-          <div className="bg-surface rounded-2xl border border-outline-variant/30 shadow-sm overflow-hidden">
+          <div className="bg-surface rounded-2xl border border-outline-variant/30 shadow-sm overflow-hidden no-print">
             <div className="p-6 border-b border-outline-variant/20 flex items-center justify-between">
               <h2 className="text-lg font-black text-on-surface flex items-center gap-2">
                 <span className="material-symbols-outlined text-primary">inventory_2</span>
@@ -474,11 +506,11 @@ export default function BuyerStockPurchases({ orders = [] }) {
               Purchase History (Achats)
             </h2>
             <div className="flex items-center gap-2">
-              <button onClick={handlePrint} className="px-4 py-2 bg-gray-100 text-on-surface font-bold text-sm rounded-xl flex items-center gap-2 hover:bg-gray-200 transition-colors cursor-pointer">
-                <span className="material-symbols-outlined text-lg">print</span> Print
+              <button onClick={() => setShowInvoice(true)} className="px-4 py-2 bg-primary/10 text-primary font-black text-xs uppercase tracking-widest rounded-xl flex items-center gap-2 hover:bg-primary/20 transition-all cursor-pointer border border-primary/20">
+                <span className="material-symbols-outlined text-sm">receipt_long</span> Generate Invoice
               </button>
-              <button onClick={handleExport} className="px-4 py-2 bg-emerald-600 text-white font-bold text-sm rounded-xl flex items-center gap-2 hover:shadow-lg transition-all cursor-pointer">
-                <span className="material-symbols-outlined text-lg">download</span> Excel
+              <button onClick={handleExport} className="px-4 py-2 bg-emerald-600 text-white font-black text-xs uppercase tracking-widest rounded-xl flex items-center gap-2 hover:shadow-lg transition-all cursor-pointer">
+                <span className="material-symbols-outlined text-sm">download</span> Excel
               </button>
             </div>
           </div>
@@ -516,7 +548,7 @@ export default function BuyerStockPurchases({ orders = [] }) {
       )}
 
       {activeTab === 'suppliers' && (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 animate-in fade-in">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 animate-in fade-in no-print">
           {suppliers.length === 0 ? (
             <div className="col-span-full py-12 text-center bg-surface rounded-2xl border border-outline-variant/30">
               <span className="material-symbols-outlined text-4xl opacity-20 block mb-2">person_off</span>
@@ -552,9 +584,146 @@ export default function BuyerStockPurchases({ orders = [] }) {
         </div>
       )}
 
+      {/* --- Purchase Invoice Modal (Summary View) --- */}
+      {showInvoice && (
+        <div className="fixed inset-0 z-[150] flex items-center justify-center bg-black/50 backdrop-blur-md p-4 animate-in fade-in duration-200">
+          <div className="bg-white w-full max-w-4xl rounded-[2rem] shadow-2xl flex flex-col max-h-[90vh] overflow-hidden border border-outline-variant/30">
+            {/* Modal Header */}
+            <div className="p-6 border-b border-outline-variant/20 flex items-center justify-between no-print">
+              <h2 className="text-xl font-black text-on-surface flex items-center gap-3">
+                <span className="material-symbols-outlined text-primary">receipt_long</span>
+                Purchase Invoice Summary
+              </h2>
+              <div className="flex items-center gap-2">
+                <button onClick={handlePrint} className="h-10 px-5 border border-on-surface text-on-surface font-black text-[11px] uppercase tracking-widest hover:bg-surface-container-high transition-all flex items-center gap-2 rounded-xl">
+                  <span className="material-symbols-outlined text-sm">print</span> Print
+                </button>
+                <button onClick={() => handleDownloadPDF('printable-invoice', `Invoice_${dateFilter}_${new Date().toLocaleDateString()}`)} className="h-10 px-5 bg-on-surface text-surface font-black text-[11px] uppercase tracking-widest hover:opacity-90 transition-all flex items-center gap-2 rounded-xl">
+                  <span className="material-symbols-outlined text-sm">download</span> PDF
+                </button>
+                <button onClick={() => setShowInvoice(false)} className="w-10 h-10 rounded-full hover:bg-surface-container-high flex items-center justify-center transition-colors">
+                  <span className="material-symbols-outlined">close</span>
+                </button>
+              </div>
+            </div>
+
+            {/* Invoice Content (The part that gets printed) */}
+            <div id="printable-invoice" className="p-10 overflow-y-auto flex-1 bg-white">
+              {/* Invoice Header */}
+              <div className="flex justify-between items-start mb-12 relative">
+                {/* Print-only timestamp */}
+                <div className="hidden print:block absolute -top-6 left-0 text-[10px] text-on-surface-variant font-mono">
+                  Generated: {new Date().toLocaleString()}
+                </div>
+                
+                <div>
+                  <h1 className="text-4xl font-black text-primary mb-2">INVOICE</h1>
+                  <p className="text-xs font-bold text-on-surface-variant uppercase tracking-[0.2em]">AgriGov Purchase Report</p>
+                </div>
+                <div className="text-right">
+                  <div className="flex items-center justify-end gap-2 text-primary mb-1">
+                    <span className="material-symbols-outlined font-black">agriculture</span>
+                    <h3 className="font-black text-lg">AgriGov Marketplace</h3>
+                  </div>
+                  <p className="text-sm text-on-surface-variant">Buyer Procurement Services</p>
+                  <p className="text-xs text-on-surface-variant mt-1">{new Date().toLocaleDateString('en-US', { dateStyle: 'full' })}</p>
+                </div>
+              </div>
+
+              {/* Invoice Info Grid */}
+              <div className="grid grid-cols-2 gap-12 mb-12">
+                <div>
+                  <h4 className="text-[10px] font-black uppercase tracking-widest text-on-surface-variant mb-3">Report Details</h4>
+                  <div className="space-y-1">
+                    <p className="text-sm font-bold text-on-surface flex justify-between border-b border-outline-variant/10 pb-1">Period: <span className="text-primary uppercase">{dateFilter}</span></p>
+                    <p className="text-sm font-bold text-on-surface flex justify-between border-b border-outline-variant/10 pb-1 mt-2">Transactions: <span>{filteredPurchases.length}</span></p>
+                  </div>
+                </div>
+                <div>
+                  <h4 className="text-[10px] font-black uppercase tracking-widest text-on-surface-variant mb-3">Currency</h4>
+                  <p className="text-sm font-bold">Algerian Dinar (DZD)</p>
+                  <p className="text-xs text-on-surface-variant">All prices are inclusive of marketplace fees.</p>
+                </div>
+              </div>
+
+              {/* Table */}
+              <div className="border border-outline-variant/20 rounded-2xl overflow-hidden mb-8">
+                <table className="w-full text-left text-sm">
+                  <thead className="bg-surface-container-low border-b border-outline-variant/20">
+                    <tr>
+                      <th className="px-6 py-4 font-black uppercase text-[10px] tracking-widest w-[30%]">Description</th>
+                      <th className="px-6 py-4 font-black uppercase text-[10px] tracking-widest text-center w-[25%]">Supplier</th>
+                      <th className="px-6 py-4 font-black uppercase text-[10px] tracking-widest text-center w-[10%]">Qty</th>
+                      <th className="px-6 py-4 font-black uppercase text-[10px] tracking-widest text-right w-[15%]">Unit Price</th>
+                      <th className="px-6 py-4 font-black uppercase text-[10px] tracking-widest text-right w-[20%]">Total</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-outline-variant/10">
+                    {filteredPurchases.map(o => (
+                      <tr key={o.id}>
+                        <td className="px-6 py-4 font-bold">{o.product_name} <span className="block text-[10px] text-on-surface-variant font-medium mt-1">Order #{o.id}</span></td>
+                        <td className="px-6 py-4 text-center font-medium text-on-surface-variant">{o.farmer_name}</td>
+                        <td className="px-6 py-4 text-center font-black">{o.quantity}</td>
+                        <td className="px-6 py-4 text-right font-medium">{(parseFloat(o.total_amount) / o.quantity).toLocaleString()}</td>
+                        <td className="px-6 py-4 text-right font-black">{parseFloat(o.total_amount).toLocaleString()}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                  <tfoot className="bg-primary/5">
+                    <tr>
+                      <td colSpan="4" className="px-6 py-6 text-right font-black uppercase text-[10px] tracking-widest">Grand Total</td>
+                      <td className="px-6 py-6 text-right font-black text-2xl text-primary">{totalInvoiceAmount.toLocaleString()} <span className="text-xs">DZD</span></td>
+                    </tr>
+                  </tfoot>
+                </table>
+              </div>
+
+              {/* Footer */}
+              <div className="pt-8 border-t-2 border-dashed border-outline-variant/30 relative">
+                <p className="text-[10px] font-bold text-center text-on-surface-variant uppercase tracking-[0.3em]">Thank you for your business</p>
+                <div className="flex justify-center gap-12 mt-6 grayscale opacity-50">
+                  <div className="flex items-center gap-2"><span className="material-symbols-outlined text-sm">shield_check</span> <span className="text-[9px] font-bold uppercase">Verified Purchase</span></div>
+                  <div className="flex items-center gap-2"><span className="material-symbols-outlined text-sm">eco</span> <span className="text-[9px] font-bold uppercase">Sustainable Sourcing</span></div>
+                </div>
+                
+                {/* Print-only pagination */}
+                <div className="hidden print:block absolute -bottom-6 right-0 text-[10px] text-on-surface-variant font-bold uppercase tracking-widest">
+                  Page 1 of 1
+                </div>
+              </div>
+            </div>
+            
+            {/* Print Styles */}
+            <style>{`
+              @media print {
+                @page {
+                  size: A4;
+                  margin: 15mm;
+                }
+                body * { visibility: hidden !important; background: none !important; }
+                #printable-invoice, #printable-invoice * { visibility: visible !important; }
+                #printable-invoice { 
+                  position: absolute; 
+                  left: 0; 
+                  top: 0; 
+                  width: 100%; 
+                  padding: 0 !important;
+                  margin: 0 !important;
+                }
+                .no-print { display: none !important; }
+                table { border-collapse: collapse; width: 100%; }
+                th, td { border-bottom: 1px solid #e2e8f0 !important; }
+                /* Ensure Arabic text direction and wrapping */
+                td, th { unicode-bidi: bidi-override; direction: auto; }
+              }
+            `}</style>
+          </div>
+        </div>
+      )}
+
       {/* --- Supplier Detail Modal --- */}
       {selectedSupplier && (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/40 backdrop-blur-sm p-4">
+        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/40 backdrop-blur-sm p-4 no-print">
           <div className="bg-surface w-full max-w-4xl rounded-3xl shadow-2xl overflow-hidden border border-outline-variant/30 animate-in zoom-in-95 duration-200">
             <div className="p-6 bg-primary text-white flex items-center justify-between">
               <div className="flex items-center gap-4">

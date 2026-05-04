@@ -67,8 +67,12 @@ export default function FarmerDashboard() {
   const [recentOrders, setRecentOrders] = useState([]);
   const [recentProducts, setRecentProducts] = useState([]); 
   const [livestock, setLivestock] = useState([]); // IoT Tracking
-  const [profile, setProfile] = useState({ full_name: '', photo: null });
+  const [profile, setProfile] = useState({ full_name: '', photo: null, phone: '', farm_location: '' });
   const [loading, setLoading] = useState(true);
+
+  // Order Details Modal
+  const [selectedOrder, setSelectedOrder] = useState(null);
+  const [showOrderDetailsModal, setShowOrderDetailsModal] = useState(false);
 
   const getImageUrl = (url) => {
     if (!url) return null;
@@ -131,7 +135,9 @@ export default function FarmerDashboard() {
       setLivestock(animalsData || []);
       setProfile({
           full_name: profileData.full_name || profileData.username,
-          photo: getImageUrl(profileData.profile_photo_url || profileData.profile_photo)
+          photo: getImageUrl(profileData.profile_photo_url || profileData.profile_photo),
+          phone: profileData.phone || '',
+          farm_location: profileData.farm_location || ''
       });
 
       setLoading(false);
@@ -279,43 +285,161 @@ export default function FarmerDashboard() {
     URL.revokeObjectURL(url);
   };
 
-  // --- Print Report ---
-  const handlePrintReport = () => {
+  // --- Print Order (Proforma) ---
+  const handlePrintOrder = (order) => {
     const printWindow = window.open('', '_blank');
-    const periodLabel = getPeriodLabel();
-    const productRows = filteredStats.productBreakdown.map(p =>
-      `<tr><td style="padding:10px 16px;border-bottom:1px solid #e5e7eb;font-weight:600">${p.name}</td><td style="padding:10px 16px;border-bottom:1px solid #e5e7eb;text-align:center">${p.orders}</td><td style="padding:10px 16px;border-bottom:1px solid #e5e7eb;text-align:center">${p.quantity}</td><td style="padding:10px 16px;border-bottom:1px solid #e5e7eb;text-align:right;font-weight:700">${p.revenue.toLocaleString()} DZD</td></tr>`
-    ).join('');
-    const orderRows = filteredOrders.map(o =>
-      `<tr><td style="padding:8px 16px;border-bottom:1px solid #f3f4f6;font-family:monospace;color:#166534">#${o.id}</td><td style="padding:8px 16px;border-bottom:1px solid #f3f4f6">${o.buyer_name || 'N/A'}</td><td style="padding:8px 16px;border-bottom:1px solid #f3f4f6">${new Date(o.created_at || Date.now()).toLocaleDateString()}</td><td style="padding:8px 16px;border-bottom:1px solid #f3f4f6;text-transform:uppercase;font-size:11px;font-weight:700">${o.status}</td><td style="padding:8px 16px;border-bottom:1px solid #f3f4f6;text-align:right;font-weight:700">${o.total_amount} DZD</td></tr>`
-    ).join('');
+    const orderDate = new Date(order.created_at || Date.now()).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
+    
+    // Barcode Simulation (SVG)
+    const barcodeSvg = `
+      <svg width="200" height="60" viewBox="0 0 200 60" xmlns="http://www.w3.org/2000/svg">
+        <rect width="200" height="60" fill="#fff"/>
+        ${Array.from({length: 40}).map((_, i) => {
+          const width = [1, 2, 3, 1, 2][i % 5];
+          const x = i * 5;
+          return `<rect x="${x}" y="5" width="${width}" height="40" fill="#000"/>`;
+        }).join('')}
+        <text x="100" y="55" font-family="monospace" font-size="10" text-anchor="middle">AGRI-ORD-${order.id}</text>
+      </svg>
+    `;
 
-    printWindow.document.write(`<!DOCTYPE html><html><head><title>AgriGov - Sales Report</title><style>
-      body{font-family:'Segoe UI',system-ui,sans-serif;margin:0;padding:40px;color:#1a1a1a;background:#fff}
-      .header{text-align:center;margin-bottom:32px;padding-bottom:24px;border-bottom:3px solid #166534}
-      .header h1{color:#166534;font-size:28px;margin:0 0 4px}
-      .header p{color:#6b7280;margin:4px 0;font-size:14px}
-      .stats-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-bottom:32px}
-      .stat-card{background:#f0fdf4;border:1px solid #bbf7d0;border-radius:12px;padding:20px;text-align:center}
-      .stat-card .label{font-size:11px;text-transform:uppercase;letter-spacing:1px;color:#6b7280;font-weight:700}
-      .stat-card .value{font-size:28px;font-weight:900;color:#166534;margin-top:4px}
-      table{width:100%;border-collapse:collapse;margin-top:16px}
-      th{background:#f9fafb;padding:12px 16px;text-align:left;font-size:11px;text-transform:uppercase;letter-spacing:0.5px;color:#6b7280;font-weight:700;border-bottom:2px solid #e5e7eb}
-      h2{color:#166534;font-size:18px;margin:32px 0 8px}
-      .footer{text-align:center;margin-top:40px;padding-top:20px;border-top:1px solid #e5e7eb;font-size:12px;color:#9ca3af}
-      @media print{body{padding:20px}}</style></head><body>
-      <div class="header"><h1>AgriGov Sales Report</h1><p>Period: ${periodLabel}</p><p>Generated: ${new Date().toLocaleString()}</p><p>Farmer: ${profile.full_name || 'N/A'}</p></div>
-      <div class="stats-grid">
-        <div class="stat-card"><div class="label">Total Orders</div><div class="value">${filteredStats.totalOrders}</div></div>
-        <div class="stat-card"><div class="label">Total Quantity</div><div class="value">${filteredStats.totalQuantity}</div></div>
-        <div class="stat-card"><div class="label">Total Revenue</div><div class="value">${filteredStats.totalRevenue.toLocaleString()} DZD</div></div>
-      </div>
-      ${filteredStats.productBreakdown.length > 0 ? `<h2>Products Breakdown</h2><table><thead><tr><th>Product</th><th style="text-align:center">Orders</th><th style="text-align:center">Quantity</th><th style="text-align:right">Revenue</th></tr></thead><tbody>${productRows}</tbody></table>` : ''}
-      <h2>Order Details</h2><table><thead><tr><th>ID</th><th>Customer</th><th>Date</th><th>Status</th><th style="text-align:right">Amount</th></tr></thead><tbody>${orderRows}</tbody></table>
-      <div class="footer">AgriGov Platform &bull; Farmer Dashboard Report</div></body></html>`);
+    const itemRows = (order.items || []).map(item => `
+      <tr>
+        <td style="padding:12px; border-bottom:1px solid #eee;">${item.product_name}</td>
+        <td style="padding:12px; border-bottom:1px solid #eee; text-align:center;">${item.quantity} KG</td>
+        <td style="padding:12px; border-bottom:1px solid #eee; text-align:right;">${parseFloat(item.price_at_purchase).toLocaleString()} DZD</td>
+        <td style="padding:12px; border-bottom:1px solid #eee; text-align:right; font-weight:bold;">${(item.quantity * item.price_at_purchase).toLocaleString()} DZD</td>
+      </tr>
+    `).join('');
+
+    printWindow.document.write(`
+      <!DOCTYPE html>
+      <html>
+      <head>
+        <title>Order Proforma #${order.id}</title>
+        <style>
+          body { font-family: 'Inter', system-ui, sans-serif; padding: 40px; color: #333; line-height: 1.5; }
+          .invoice-header { display: flex; justify-content: space-between; border-bottom: 2px solid #166534; padding-bottom: 20px; margin-bottom: 30px; }
+          .brand h1 { color: #166534; margin: 0; font-size: 28px; }
+          .brand p { color: #666; margin: 5px 0 0; font-size: 14px; }
+          .meta { text-align: right; }
+          .meta h2 { margin: 0; color: #166534; font-size: 20px; }
+          .meta p { margin: 5px 0; font-size: 14px; color: #666; }
+          
+          .details-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 40px; margin-bottom: 40px; }
+          .details-box h3 { font-size: 12px; text-transform: uppercase; color: #999; margin-bottom: 10px; border-bottom: 1px solid #eee; padding-bottom: 5px; }
+          .details-box p { margin: 3px 0; font-size: 14px; }
+          .details-box .name { font-weight: bold; font-size: 16px; color: #111; }
+          
+          table { width: 100%; border-collapse: collapse; margin-bottom: 30px; }
+          th { background: #f9fafb; padding: 12px; text-align: left; font-size: 12px; text-transform: uppercase; color: #666; border-bottom: 2px solid #eee; }
+          
+          .totals { margin-left: auto; width: 300px; }
+          .total-row { display: flex; justify-content: space-between; padding: 10px 0; border-bottom: 1px solid #eee; }
+          .total-row.grand { border-bottom: none; padding-top: 15px; }
+          .total-row.grand .label { font-weight: bold; font-size: 18px; color: #111; }
+          .total-row.grand .value { font-weight: 900; font-size: 22px; color: #166534; }
+          
+          .barcode-container { text-align: center; margin-top: 60px; padding-top: 30px; border-top: 1px dashed #ccc; }
+          .footer { text-align: center; margin-top: 40px; color: #999; font-size: 12px; }
+          
+          @media print {
+            body { padding: 0; }
+            button { display: none; }
+          }
+        </style>
+      </head>
+      <body>
+        <div class="invoice-header">
+          <div class="brand">
+            <h1>AgriGov</h1>
+            <p>Official Agricultural Marketplace</p>
+          </div>
+          <div class="meta">
+            <h2>PROFORMA INVOICE</h2>
+            <p>#ORD-${order.id}</p>
+            <p>Date: ${orderDate}</p>
+          </div>
+        </div>
+
+        <div class="details-grid">
+          <div class="details-box">
+            <h3>FARMER (SENDER)</h3>
+            <p class="name">${profile.full_name}</p>
+            <p>Phone: ${profile.phone}</p>
+            <p>Farm: ${profile.farm_location}</p>
+          </div>
+          <div class="details-box">
+            <h3>BUYER (RECIPIENT)</h3>
+            <p class="name">${order.buyer_name}</p>
+            <p>Phone: ${order.phone_number || 'N/A'}</p>
+            <p>Address: ${order.shipping_address || 'N/A'}</p>
+          </div>
+        </div>
+
+        <table>
+          <thead>
+            <tr>
+              <th>Product Description</th>
+              <th style="text-align:center;">Quantity</th>
+              <th style="text-align:right;">Unit Price</th>
+              <th style="text-align:right;">Total</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${itemRows}
+          </tbody>
+        </table>
+
+        <div class="totals">
+          <div class="total-row">
+            <span class="label">Subtotal</span>
+            <span class="value">${parseFloat(order.total_amount).toLocaleString()} DZD</span>
+          </div>
+          <div class="total-row">
+            <span class="label">Tax (0%)</span>
+            <span class="value">0.00 DZD</span>
+          </div>
+          <div class="total-row grand">
+            <span class="label">GRAND TOTAL</span>
+            <span class="value">${parseFloat(order.total_amount).toLocaleString()} DZD</span>
+          </div>
+        </div>
+
+        <div class="barcode-container">
+          ${barcodeSvg}
+          <p style="font-size:10px; margin-top:5px; color:#666;">Electronic Verification Code</p>
+        </div>
+
+        <div class="footer">
+          This is a computer-generated document. No signature required.<br>
+          AgriGov Platform &copy; 2026
+        </div>
+      </body>
+      </html>
+    `);
     printWindow.document.close();
     printWindow.focus();
-    setTimeout(() => printWindow.print(), 300);
+    setTimeout(() => {
+      printWindow.print();
+    }, 500);
+  };
+
+  const handleDownloadPDF = (elementId, filename) => {
+    const element = document.getElementById(elementId);
+    if (!element) return;
+    
+    const opt = {
+      margin: 10,
+      filename: `${filename}.pdf`,
+      image: { type: 'jpeg', quality: 0.98 },
+      html2canvas: { scale: 2, useCORS: true },
+      jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' }
+    };
+
+    if (window.html2pdf) {
+      window.html2pdf().from(element).set(opt).save();
+    }
   };
 
   const handleFormChange = (e) => {
@@ -727,9 +851,15 @@ export default function FarmerDashboard() {
                              <tr><td colSpan="3" className="text-center py-6 opacity-50">No orders yet.</td></tr>
                            ) : (
                              recentOrders.slice(0, 5).map(order => (
-                               <tr key={order.id} className="hover:bg-surface-container-lowest transition-colors">
+                               <tr 
+                                 key={order.id} 
+                                 onClick={() => { setSelectedOrder(order); setShowOrderDetailsModal(true); }}
+                                 className="hover:bg-surface-container-lowest transition-colors cursor-pointer group"
+                               >
                                   <td className="px-6 py-4 font-bold">
-                                    #{order.id}
+                                    <div className="flex items-center gap-2">
+                                      <span className="text-primary group-hover:scale-110 transition-transform">#{order.id}</span>
+                                    </div>
                                     <div className="text-xs text-on-surface-variant font-medium">{order.buyer_name}</div>
                                   </td>
                                   <td className="px-6 py-4">
@@ -1022,8 +1152,12 @@ export default function FarmerDashboard() {
                                 // default 'date-desc'
                                 return new Date(b.created_at || 0) - new Date(a.created_at || 0);
                               }).map(order => (
-                                <tr key={order.id} className="hover:bg-surface-container-lowest transition-colors">
-                                   <td className="px-6 py-4 font-mono font-bold text-primary">#{order.id}</td>
+                                <tr 
+                                  key={order.id} 
+                                  onClick={() => { setSelectedOrder(order); setShowOrderDetailsModal(true); }}
+                                  className="hover:bg-surface-container-lowest transition-colors cursor-pointer group"
+                                >
+                                   <td className="px-6 py-4 font-mono font-bold text-primary group-hover:underline">#{order.id}</td>
                                    <td className="px-6 py-4 font-bold">{order.buyer_name || 'N/A'}</td>
                                    <td className="px-6 py-4 text-sm font-medium text-on-surface-variant">{new Date(order.created_at || Date.now()).toLocaleDateString()}</td>
                                    <td className="px-6 py-4">
@@ -1295,7 +1429,7 @@ export default function FarmerDashboard() {
             </div>
 
             {/* Modal Body */}
-            <div className="overflow-y-auto flex-1 p-8 space-y-8">
+            <div id="sales-report-content" className="overflow-y-auto flex-1 p-8 space-y-8 bg-white">
               {/* Report Stats Cards */}
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                 <div className="bg-gradient-to-br from-amber-50 to-amber-100/50 p-5 rounded-2xl border border-amber-200/50 text-center">
@@ -1398,10 +1532,17 @@ export default function FarmerDashboard() {
                 </button>
                 <button
                   onClick={handlePrintReport}
-                  className="flex items-center gap-1.5 px-5 py-2.5 bg-blue-600 text-white font-bold text-sm rounded-xl hover:shadow-lg hover:shadow-blue-600/30 transition-all cursor-pointer"
+                  className="flex items-center gap-1.5 px-4 py-2.5 border border-blue-600 text-blue-600 font-bold text-xs rounded-xl hover:bg-blue-50 transition-all cursor-pointer"
                 >
                   <span className="material-symbols-outlined text-[16px]">print</span>
                   Print
+                </button>
+                <button
+                  onClick={() => handleDownloadPDF('sales-report-content', `Sales_Report_${getPeriodLabel().replace(/ /g, '_')}`)}
+                  className="flex items-center gap-1.5 px-4 py-2.5 bg-blue-600 text-white font-bold text-xs rounded-xl hover:shadow-lg hover:shadow-blue-600/30 transition-all cursor-pointer"
+                >
+                  <span className="material-symbols-outlined text-[16px]">download</span>
+                  PDF
                 </button>
                 <button
                   onClick={() => { handleExportCSV(); }}
@@ -1411,6 +1552,206 @@ export default function FarmerDashboard() {
                   <span className="material-symbols-outlined text-[16px]">download</span>
                   Export CSV
                 </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+      {/* --- Order Details Modal (High Fidelity) --- */}
+      {showOrderDetailsModal && selectedOrder && (
+        <div className="fixed inset-0 z-[110] flex items-center justify-center bg-black/60 backdrop-blur-md p-4 animate-in fade-in zoom-in duration-300">
+          <div className="bg-surface w-full max-w-4xl max-h-[95vh] rounded-[2.5rem] shadow-2xl border border-outline-variant/30 overflow-hidden flex flex-col relative">
+            
+            {/* Professional Header */}
+            <div className="px-10 py-8 border-b border-outline-variant/20 flex items-center justify-between bg-surface-container-low/50">
+              <div className="flex items-center gap-5">
+                <div className="p-4 bg-primary/10 rounded-2xl shadow-inner">
+                  <span className="material-symbols-outlined text-primary text-3xl" style={{ fontVariationSettings: "'FILL' 1" }}>receipt_long</span>
+                </div>
+                <div>
+                  <h2 className="text-2xl font-black text-on-surface">Order Details</h2>
+                  <div className="flex items-center gap-3 mt-1">
+                    <span className="text-sm font-mono font-bold text-primary bg-primary/10 px-2 py-0.5 rounded">#ORD-{selectedOrder.id}</span>
+                    <span className="text-[11px] text-on-surface-variant font-black uppercase tracking-widest">{new Date(selectedOrder.created_at).toLocaleString()}</span>
+                  </div>
+                </div>
+              </div>
+              <div className="flex items-center gap-3">
+                <button 
+                  onClick={() => handlePrintOrder(selectedOrder)}
+                  className="flex items-center gap-2 px-5 py-3 border border-blue-600 text-blue-600 font-black text-xs rounded-xl hover:bg-blue-50 transition-all cursor-pointer"
+                >
+                  <span className="material-symbols-outlined text-lg">print</span>
+                  Print
+                </button>
+                <button 
+                  onClick={() => handleDownloadPDF('order-details-content', `Proforma_Order_${selectedOrder.id}`)}
+                  className="flex items-center gap-2 px-5 py-3 bg-blue-600 text-white font-black text-xs rounded-xl hover:shadow-lg hover:shadow-blue-600/30 transition-all cursor-pointer"
+                >
+                  <span className="material-symbols-outlined text-lg">download</span>
+                  PDF
+                </button>
+                <button onClick={() => setShowOrderDetailsModal(false)} className="w-12 h-12 flex items-center justify-center text-on-surface-variant hover:bg-surface-container-high rounded-full transition-colors cursor-pointer">
+                  <span className="material-symbols-outlined">close</span>
+                </button>
+              </div>
+            </div>
+
+            {/* Scrollable Content */}
+            <div id="order-details-content" className="overflow-y-auto flex-1 p-10 space-y-10 bg-white">
+              
+              {/* Status Stepper Simulation */}
+              <div className="bg-surface-container-lowest p-8 rounded-3xl border border-outline-variant/20 shadow-sm relative overflow-hidden">
+                <div className="absolute top-0 left-0 w-1.5 h-full bg-primary"></div>
+                <div className="flex flex-col md:flex-row justify-between gap-8">
+                  <div className="space-y-1">
+                    <p className="text-[10px] font-black text-on-surface-variant uppercase tracking-[0.2em]">Current Status</p>
+                    <div className="flex items-center gap-2">
+                      <span className={`w-3 h-3 rounded-full animate-pulse ${selectedOrder.status === 'paid' ? 'bg-green-500' : 'bg-amber-500'}`}></span>
+                      <h3 className="text-2xl font-black text-on-surface uppercase">{selectedOrder.status}</h3>
+                    </div>
+                  </div>
+                  <div className="flex gap-4">
+                    <div className="text-right">
+                      <p className="text-[10px] font-black text-on-surface-variant uppercase tracking-[0.2em]">Total Amount</p>
+                      <h3 className="text-3xl font-black text-primary">{parseFloat(selectedOrder.total_amount).toLocaleString()} <span className="text-sm font-bold">DZD</span></h3>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* Information Grid */}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
+                
+                {/* Buyer Info Card */}
+                <div className="bg-surface p-8 rounded-3xl border border-outline-variant/20 shadow-sm hover:border-primary/30 transition-colors group">
+                  <h4 className="text-xs font-black text-on-surface-variant uppercase tracking-[0.2em] mb-6 flex items-center gap-2">
+                    <span className="material-symbols-outlined text-primary text-sm">person</span>
+                    Buyer Information
+                  </h4>
+                  <div className="space-y-4">
+                    <div className="flex items-start gap-4">
+                      <div className="w-12 h-12 rounded-2xl bg-surface-container-high flex items-center justify-center text-primary font-black text-lg">
+                        {selectedOrder.buyer_name?.charAt(0).toUpperCase()}
+                      </div>
+                      <div>
+                        <p className="text-lg font-black text-on-surface">{selectedOrder.buyer_name}</p>
+                        <p className="text-sm text-on-surface-variant font-medium">Verified Buyer</p>
+                      </div>
+                    </div>
+                    <div className="pt-4 border-t border-outline-variant/10 space-y-3">
+                      <div className="flex items-center gap-3 text-on-surface-variant">
+                        <span className="material-symbols-outlined text-lg">call</span>
+                        <span className="text-sm font-bold">{selectedOrder.phone_number || 'No contact provided'}</span>
+                      </div>
+                      <div className="flex items-start gap-3 text-on-surface-variant">
+                        <span className="material-symbols-outlined text-lg">location_on</span>
+                        <span className="text-sm font-medium leading-relaxed">{selectedOrder.shipping_address || 'No shipping address provided'}</span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Logistics Info Card */}
+                <div className="bg-surface p-8 rounded-3xl border border-outline-variant/20 shadow-sm hover:border-blue-400/30 transition-colors group">
+                  <h4 className="text-xs font-black text-on-surface-variant uppercase tracking-[0.2em] mb-6 flex items-center gap-2">
+                    <span className="material-symbols-outlined text-blue-600 text-sm">local_shipping</span>
+                    Logistics & Pickup
+                  </h4>
+                  <div className="space-y-4">
+                    <div className="flex items-start gap-4">
+                      <div className="w-12 h-12 rounded-2xl bg-blue-50 flex items-center justify-center text-blue-600 font-black text-lg">
+                        <span className="material-symbols-outlined">distance</span>
+                      </div>
+                      <div>
+                        <p className="text-lg font-black text-on-surface">Pickup Point</p>
+                        <p className="text-sm text-on-surface-variant font-medium">{profile.farm_location || 'Farm Location'}</p>
+                      </div>
+                    </div>
+                    <div className="pt-4 border-t border-outline-variant/10 space-y-3">
+                      <div className="flex items-center justify-between p-3 bg-surface-container-lowest rounded-2xl border border-outline-variant/10">
+                        <span className="text-xs font-bold text-on-surface-variant uppercase">Method</span>
+                        <span className="text-xs font-black text-primary uppercase">Standard Delivery</span>
+                      </div>
+                      <div className="flex items-center justify-between p-3 bg-surface-container-lowest rounded-2xl border border-outline-variant/10">
+                        <span className="text-xs font-bold text-on-surface-variant uppercase">Transporter</span>
+                        <span className="text-xs font-black text-on-surface">{selectedOrder.transporter_name || 'Assigning...'}</span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* Order Items Table */}
+              <div className="space-y-4">
+                <h4 className="text-xs font-black text-on-surface-variant uppercase tracking-[0.2em] flex items-center gap-2">
+                  <span className="material-symbols-outlined text-amber-600 text-sm">inventory_2</span>
+                  Order Items
+                </h4>
+                <div className="bg-surface-container-lowest rounded-3xl border border-outline-variant/20 overflow-hidden shadow-sm">
+                  <table className="w-full text-left">
+                    <thead className="bg-surface-container-low text-on-surface-variant text-[10px] uppercase font-black tracking-widest border-b border-outline-variant/30">
+                      <tr>
+                        <th className="px-8 py-5">Product Details</th>
+                        <th className="px-8 py-5 text-center">Quantity</th>
+                        <th className="px-8 py-5 text-right">Unit Price</th>
+                        <th className="px-8 py-5 text-right">Subtotal</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-outline-variant/10">
+                      {(selectedOrder.items || []).length === 0 ? (
+                        <tr><td colSpan="4" className="px-8 py-10 text-center text-on-surface-variant italic">No item data available for this order.</td></tr>
+                      ) : (
+                        selectedOrder.items.map((item, idx) => (
+                          <tr key={idx} className="hover:bg-surface-container-low/50 transition-colors">
+                            <td className="px-8 py-5">
+                              <div className="flex items-center gap-4">
+                                <div className="w-12 h-12 bg-surface-container rounded-xl overflow-hidden shadow-inner">
+                                  {item.product_image ? (
+                                    <img src={getImageUrl(item.product_image)} alt={item.product_name} className="w-full h-full object-cover" />
+                                  ) : (
+                                    <div className="w-full h-full flex items-center justify-center text-on-surface-variant">
+                                      <span className="material-symbols-outlined text-lg">image</span>
+                                    </div>
+                                  )}
+                                </div>
+                                <div>
+                                  <p className="font-black text-on-surface">{item.product_name}</p>
+                                  <p className="text-[10px] text-on-surface-variant font-bold uppercase tracking-wider">SKU: AG-{item.product || 'N/A'}</p>
+                                </div>
+                              </div>
+                            </td>
+                            <td className="px-8 py-5 text-center font-black text-on-surface">{item.quantity} KG</td>
+                            <td className="px-8 py-5 text-right font-bold text-on-surface-variant">{parseFloat(item.price_at_purchase).toLocaleString()} DZD</td>
+                            <td className="px-8 py-5 text-right font-black text-primary text-lg">{(item.quantity * item.price_at_purchase).toLocaleString()} DZD</td>
+                          </tr>
+                        ))
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+
+              {/* Footer / Barcode Visualization */}
+              <div className="pt-10 border-t border-outline-variant/20 flex flex-col md:flex-row items-center justify-between gap-8">
+                <div className="flex items-center gap-4 p-5 bg-surface-container-lowest rounded-3xl border border-outline-variant/10">
+                  <div className="w-16 h-16 bg-white p-2 rounded-2xl shadow-sm border border-outline-variant/20">
+                    <svg width="100%" height="100%" viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg">
+                      <rect width="100%" height="100%" fill="white"/>
+                      <path d="M10 10h10v10H10zM10 30h10v10H10zM30 10h10v10H30zM10 50h10v10H10zM50 10h10v10H50z" fill="black"/>
+                      <path d="M70 10h20v20H70zM10 70h20v20H10zM40 40h20v20H40zM70 70h20v20H70z" fill="#166534"/>
+                      <path d="M80 40h10v10H80zM40 80h10v10H40zM60 60h10v10H60z" fill="black"/>
+                    </svg>
+                  </div>
+                  <div>
+                    <p className="text-[10px] font-black text-on-surface-variant uppercase tracking-widest">Order Security Token</p>
+                    <p className="text-xs font-mono font-bold text-primary truncate max-w-[200px]">{selectedOrder.id}-SECURE-AUTH-2026</p>
+                  </div>
+                </div>
+                <div className="text-center md:text-right">
+                  <p className="text-[10px] font-black text-on-surface-variant uppercase tracking-widest mb-1">Generated by AgriGov Platform</p>
+                  <p className="text-xs text-on-surface-variant font-medium italic">Verified Agricultural Transaction &bull; 2026</p>
+                </div>
               </div>
             </div>
           </div>
