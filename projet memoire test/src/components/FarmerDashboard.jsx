@@ -19,6 +19,11 @@ import {
 
 const BASE_URL = 'http://127.0.0.1:8000';
 
+const COLORS = [
+  '#2563eb', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6', 
+  '#ec4899', '#06b6d4', '#f97316', '#14b8a6', '#6366f1'
+];
+
 export default function FarmerDashboard() {
   const navigate = useNavigate();
   
@@ -80,38 +85,7 @@ export default function FarmerDashboard() {
     return `${BASE_URL}${url}`;
   };
 
-  // --- Mock Data for Charts ---
-  const revenueData = [
-    { name: 'Jan', revenue: 40000 },
-    { name: 'Feb', revenue: 30000 },
-    { name: 'Mar', revenue: 50000 },
-    { name: 'Apr', revenue: 45000 },
-    { name: 'May', revenue: 60000 },
-    { name: 'Jun', revenue: 55000 },
-  ];
 
-  const livestockData = [
-    { name: 'Cows', value: 40 },
-    { name: 'Sheep', value: 30 },
-    { name: 'Goats', value: 20 },
-  ];
-  const COLORS = ['#10b981', '#3b82f6', '#f59e0b', '#ef4444'];
-
-  const productStockData = [
-    { name: 'Tomatoes', stock: 1200 },
-    { name: 'Carrots', stock: 800 },
-    { name: 'Potatoes', stock: 2500 },
-    { name: 'Onions', stock: 1500 },
-    { name: 'Wheat', stock: 5000 },
-  ];
-
-  const ordersPerProductData = [
-    { name: 'Tomatoes', orders: 45 },
-    { name: 'Carrots', orders: 20 },
-    { name: 'Potatoes', orders: 60 },
-    { name: 'Onions', orders: 35 },
-    { name: 'Wheat', orders: 15 },
-  ];
 
   // --- Fetch Data from Backend ---
   const fetchDashboardData = async () => {
@@ -218,14 +192,20 @@ export default function FarmerDashboard() {
   // --- Report Modal State ---
   const [showReportModal, setShowReportModal] = useState(false);
 
-  // --- Dynamic Filtered Stats ---
-  const filteredStats = (() => {
+  // --- Dynamic Dashboard & Chart Calculations ---
+  const { 
+    filteredStats, 
+    revenueData, 
+    livestockData, 
+    productStockData, 
+    ordersPerProductData 
+  } = (() => {
     const orders = filteredOrders;
     const totalRevenue = orders.reduce((sum, o) => sum + (parseFloat(o.total_amount) || 0), 0);
     const totalQuantity = orders.reduce((sum, o) => sum + (parseFloat(o.quantity) || 0), 0);
     const totalOrders = orders.length;
 
-    // Aggregate products sold with quantities
+    // 1. Product Breakdown (for table) & Orders per Product (for chart)
     const productMap = {};
     orders.forEach(order => {
       const name = order.product_name || order.product?.name || 'Unknown Product';
@@ -238,7 +218,56 @@ export default function FarmerDashboard() {
     });
     const productBreakdown = Object.values(productMap).sort((a, b) => b.revenue - a.revenue);
 
-    return { totalRevenue, totalQuantity, totalOrders, productBreakdown };
+    // 2. Revenue Trends (6 Months)
+    const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    const revenueByMonthMap = {};
+    const now = new Date();
+    // Initialize last 6 months with 0
+    for (let i = 5; i >= 0; i--) {
+      const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+      const mName = monthNames[d.getMonth()];
+      revenueByMonthMap[mName] = 0;
+    }
+
+    // Use all recentOrders for the trend chart, or just filtered? 
+    // Usually, the chart shows "Trends" overall, but user might expect it to follow the filter.
+    // Let's use filteredOrders for consistency with the rest of the dashboard.
+    orders.forEach(order => {
+      const d = new Date(order.created_at);
+      const mName = monthNames[d.getMonth()];
+      if (revenueByMonthMap.hasOwnProperty(mName)) {
+        revenueByMonthMap[mName] += parseFloat(order.total_amount) || 0;
+      }
+    });
+    const revDataArr = Object.entries(revenueByMonthMap).map(([name, revenue]) => ({ name, revenue }));
+
+    // 3. Livestock Distribution
+    const speciesMap = {};
+    livestock.forEach(animal => {
+      const s = animal.species || 'Other';
+      speciesMap[s] = (speciesMap[s] || 0) + 1;
+    });
+    const liveDataArr = Object.entries(speciesMap).map(([name, value]) => ({ name, value }));
+
+    // 4. Product Stock Levels
+    const stockDataArr = recentProducts.map(p => ({
+      name: p.name,
+      stock: parseFloat(p.quantity) || 0
+    })).sort((a, b) => b.stock - a.stock).slice(0, 5);
+
+    // 5. Orders per Product (Chart format)
+    const ordersDataArr = productBreakdown.map(p => ({
+      name: p.name,
+      orders: p.orders
+    })).sort((a, b) => b.orders - a.orders).slice(0, 5);
+
+    return {
+      filteredStats: { totalRevenue, totalQuantity, totalOrders, productBreakdown },
+      revenueData: revDataArr,
+      livestockData: liveDataArr.length > 0 ? liveDataArr : [{ name: 'No Data', value: 0 }],
+      productStockData: stockDataArr.length > 0 ? stockDataArr : [{ name: 'No Data', stock: 0 }],
+      ordersPerProductData: ordersDataArr.length > 0 ? ordersDataArr : [{ name: 'No Data', orders: 0 }]
+    };
   })();
 
   // --- Helper: Get readable period label ---
@@ -714,7 +743,11 @@ export default function FarmerDashboard() {
                            <XAxis dataKey="name" axisLine={false} tickLine={false} tick={{ fontSize: 12, fill: '#6b7280', fontWeight: 'bold' }} dy={10} />
                            <YAxis axisLine={false} tickLine={false} tick={{ fontSize: 12, fill: '#6b7280' }} dx={-10} />
                            <RechartsTooltip cursor={{ fill: 'transparent' }} contentStyle={{ borderRadius: '12px', border: 'none', boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)' }} />
-                           <Bar name="Stock (KG)" dataKey="stock" fill="#3b82f6" radius={[4, 4, 0, 0]} barSize={40} />
+                           <Bar name="Stock (KG)" dataKey="stock" radius={[4, 4, 0, 0]} barSize={40}>
+                              {productStockData.map((entry, index) => (
+                                 <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
+                              ))}
+                           </Bar>
                         </BarChart>
                      </ResponsiveContainer>
                   </div>
@@ -943,7 +976,11 @@ export default function FarmerDashboard() {
                            <XAxis dataKey="name" axisLine={false} tickLine={false} tick={{ fontSize: 12, fill: '#6b7280', fontWeight: 'bold' }} dy={10} />
                            <YAxis axisLine={false} tickLine={false} tick={{ fontSize: 12, fill: '#6b7280' }} dx={-10} />
                            <RechartsTooltip cursor={{ fill: 'transparent' }} contentStyle={{ borderRadius: '12px', border: 'none', boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)' }} />
-                           <Bar name="Stock (KG)" dataKey="stock" fill="#3b82f6" radius={[4, 4, 0, 0]} barSize={40} />
+                           <Bar name="Stock (KG)" dataKey="stock" radius={[4, 4, 0, 0]} barSize={40}>
+                              {productStockData.map((entry, index) => (
+                                 <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
+                              ))}
+                           </Bar>
                         </BarChart>
                      </ResponsiveContainer>
                   </div>
@@ -1189,7 +1226,11 @@ export default function FarmerDashboard() {
                            <XAxis dataKey="name" axisLine={false} tickLine={false} tick={{ fontSize: 12, fill: '#6b7280', fontWeight: 'bold' }} dy={10} />
                            <YAxis axisLine={false} tickLine={false} tick={{ fontSize: 12, fill: '#6b7280' }} dx={-10} />
                            <RechartsTooltip cursor={{ fill: 'transparent' }} contentStyle={{ borderRadius: '12px', border: 'none', boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)' }} />
-                           <Bar name="Total Orders" dataKey="orders" fill="#f59e0b" radius={[4, 4, 0, 0]} barSize={40} />
+                           <Bar name="Total Orders" dataKey="orders" radius={[4, 4, 0, 0]} barSize={40}>
+                              {ordersPerProductData.map((entry, index) => (
+                                 <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
+                              ))}
+                           </Bar>
                         </BarChart>
                      </ResponsiveContainer>
                   </div>

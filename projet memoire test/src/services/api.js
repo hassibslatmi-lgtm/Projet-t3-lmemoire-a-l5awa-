@@ -56,6 +56,7 @@ export const signup = (payload) =>
 export const getPendingUsers   = () => request('/users/admin/pending/');
 export const getValidatedUsers = () => request('/users/admin/validated/');
 export const getAdminStats     = () => request('/users/admin/stats/');
+export const getAllUsers      = () => request('/users/admin/all/');
 export const manageUser         = (id, action, reason) =>
   request(`/users/admin/manage/${id}/`, {
     method: 'POST',
@@ -63,6 +64,9 @@ export const manageUser         = (id, action, reason) =>
   });
 export const toggleBlock = (id) =>
   request(`/users/admin/toggle-block/${id}/`, { method: 'POST', body: JSON.stringify({}) });
+export const getMarketAnalytics = () => request('/users/admin/market-analytics/');
+export const getTransactionAnalytics = (filter) => request(`/users/admin/transaction-analytics/?time_filter=${filter}`);
+export const getPriceHistory = (priceId) => request(`/users/admin/price-history/${priceId}/`);
 
 // ── Products & Categories ─────────────────────────────────────────────────────
 export const getCategories = () => request('/api/products/categories/');

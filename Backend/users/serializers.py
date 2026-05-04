@@ -25,13 +25,19 @@ class UserSerializer(serializers.ModelSerializer):
     
     # حقل رابط الصورة
     profile_photo_url = serializers.SerializerMethodField()
+    
+    # Analytics Counts
+    products_count = serializers.SerializerMethodField()
+    orders_count = serializers.SerializerMethodField()
+    missions_count = serializers.SerializerMethodField()
 
     class Meta:
         model = User
         fields = [
             'id', 'username', 'password', 'email', 'full_name', 'sex', 
             'role', 'phone', 'address', 'status', 'created_at',
-            'farmer', 'buyer', 'transporter', 'extra_data', 'profile_photo', 'profile_photo_url'
+            'farmer', 'buyer', 'transporter', 'extra_data', 'profile_photo', 'profile_photo_url',
+            'products_count', 'orders_count', 'missions_count'
         ]
         extra_kwargs = {
             'password': {'write_only': True},
@@ -43,9 +49,23 @@ class UserSerializer(serializers.ModelSerializer):
         if obj.profile_photo:
             return request.build_absolute_uri(obj.profile_photo.url)
         
-      
         name = obj.full_name or obj.username
         return f"https://ui-avatars.com/api/?name={name}&background=random&size=128"
+
+    def get_products_count(self, obj):
+        if obj.role == 'farmer':
+            return obj.products.count()
+        return 0
+
+    def get_orders_count(self, obj):
+        if obj.role == 'buyer':
+            return obj.orders_made.count()
+        return 0
+
+    def get_missions_count(self, obj):
+        if obj.role == 'transporter':
+            return obj.deliveries.count()
+        return 0
 
     def validate_email(self, value):
         user_id = self.instance.id if self.instance else None

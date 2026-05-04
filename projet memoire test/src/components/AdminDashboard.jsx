@@ -7,6 +7,7 @@ import AdminManageCategories from './AdminManageCategories';
 import AdminManagePrices from './AdminManagePrices';
 import AdminComplaints from './AdminComplaints';
 import AdminDashboardHome from './AdminDashboardHome';
+import AdminAccounts from './AdminAccounts';
 import NationalOversightTab from './NationalOversightTab';
 import { getAdminStats, clearAuth, getName } from '../services/api';
 
@@ -114,54 +115,56 @@ export default function AdminDashboard() {
             </div>
           </header>
 
-          <div className="p-4 md:p-8 space-y-6 flex-1 max-w-7xl w-full mx-auto">
+          <div className="p-4 md:p-8 space-y-6 flex-1 w-full mx-auto">
             {activeTab === 'accounts' ? (
               <div className="space-y-8 animate-in fade-in duration-500">
-                <div>
-                  <h1 className="text-2xl font-black text-on-surface tracking-tight">Account Management</h1>
-                  <p className="text-on-surface-variant mt-1 text-sm">Monitor and moderate registered farmers, buyers, and transporters.</p>
+                <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+                  <div>
+                    <h1 className="text-2xl font-black text-on-surface tracking-tight">System Account Oversight</h1>
+                    <p className="text-on-surface-variant mt-1 text-sm font-medium">Manage operational status and review departmental credentials for all registry entities.</p>
+                  </div>
+                  <div className="flex items-center gap-3">
+                    <button onClick={() => setIsValidateModalOpen(true)} className="flex items-center gap-2 bg-primary/10 text-primary px-4 py-2 rounded-xl font-black text-xs uppercase tracking-wider hover:bg-primary/20 transition-all cursor-pointer">
+                      <span className="material-symbols-outlined text-lg">how_to_reg</span>
+                      Validate Pending
+                    </button>
+                    <button onClick={() => setIsBlockModalOpen(true)} className="flex items-center gap-2 bg-red-50 text-red-600 px-4 py-2 rounded-xl font-black text-xs uppercase tracking-wider hover:bg-red-100 transition-all cursor-pointer">
+                      <span className="material-symbols-outlined text-lg">lock</span>
+                      Manage Restrictions
+                    </button>
+                  </div>
                 </div>
 
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-                  <div className="bg-surface p-6 rounded-2xl border border-outline-variant/30 shadow-sm">
-                    <div className="p-3 bg-blue-100 text-blue-600 rounded-xl w-fit mb-4">
-                      <span className="material-symbols-outlined">person</span>
+                  <div className="bg-surface p-6 rounded-[2rem] border border-outline-variant/30 shadow-sm relative overflow-hidden group">
+                    <div className="absolute top-0 right-0 p-8 bg-blue-500/5 rounded-full -mr-10 -mt-10 blur-xl group-hover:bg-blue-500/10 transition-colors"></div>
+                    <div className="p-3 bg-blue-100 text-blue-600 rounded-2xl w-fit mb-4 relative z-10">
+                      <span className="material-symbols-outlined">group</span>
                     </div>
-                    <p className="text-on-surface-variant text-sm font-bold uppercase mb-1">Total Users</p>
-                    <h3 className="text-3xl font-black text-on-surface">{stats.total_users}</h3>
+                    <p className="text-on-surface-variant text-[10px] font-black uppercase tracking-widest mb-1 relative z-10">Total Registry Entities</p>
+                    <h3 className="text-4xl font-black text-on-surface relative z-10">{stats.total_users}</h3>
                   </div>
-                  <div className="bg-surface p-6 rounded-2xl border border-outline-variant/30 shadow-sm">
-                    <div className="p-3 bg-amber-100 text-amber-600 rounded-xl w-fit mb-4">
+                  
+                  <div className="bg-surface p-6 rounded-[2rem] border border-outline-variant/30 shadow-sm relative overflow-hidden group">
+                    <div className="absolute top-0 right-0 p-8 bg-amber-500/5 rounded-full -mr-10 -mt-10 blur-xl group-hover:bg-amber-500/10 transition-colors"></div>
+                    <div className="p-3 bg-amber-100 text-amber-600 rounded-2xl w-fit mb-4 relative z-10">
                       <span className="material-symbols-outlined">pending_actions</span>
                     </div>
-                    <p className="text-on-surface-variant text-sm font-bold uppercase mb-1">Pending Accounts</p>
-                    <h3 className="text-3xl font-black text-on-surface">{stats.pending_accounts}</h3>
+                    <p className="text-on-surface-variant text-[10px] font-black uppercase tracking-widest mb-1 relative z-10">Pending Departmental Review</p>
+                    <h3 className="text-4xl font-black text-on-surface relative z-10">{stats.pending_accounts}</h3>
                   </div>
-                  <div className="bg-surface p-6 rounded-2xl border border-outline-variant/30 shadow-sm border-l-4 border-red-500">
-                    <div className="p-3 bg-red-100 text-red-600 rounded-xl w-fit mb-4">
+
+                  <div className="bg-surface p-6 rounded-[2rem] border border-outline-variant/30 shadow-sm relative overflow-hidden group">
+                    <div className="absolute top-0 right-0 p-8 bg-red-500/5 rounded-full -mr-10 -mt-10 blur-xl group-hover:bg-red-500/10 transition-colors"></div>
+                    <div className="p-3 bg-red-100 text-red-600 rounded-2xl w-fit mb-4 relative z-10">
                       <span className="material-symbols-outlined">block</span>
                     </div>
-                    <p className="text-on-surface-variant text-sm font-bold uppercase mb-1">Blocked Accounts</p>
-                    <h3 className="text-3xl font-black text-on-surface">{stats.blocked_accounts}</h3>
+                    <p className="text-on-surface-variant text-[10px] font-black uppercase tracking-widest mb-1 relative z-10">Administrative Restrictions</p>
+                    <h3 className="text-4xl font-black text-on-surface relative z-10">{stats.blocked_accounts}</h3>
                   </div>
                 </div>
 
-                <section>
-                  <h3 className="text-lg font-bold mb-4 flex items-center gap-2">
-                    <span className="material-symbols-outlined text-primary">bolt</span>
-                    Quick Actions
-                  </h3>
-                  <div className="flex flex-wrap gap-4">
-                    <button onClick={() => setIsValidateModalOpen(true)} className="flex items-center gap-3 bg-surface px-6 py-4 rounded-xl border border-outline-variant/30 hover:border-primary transition-all shadow-sm group cursor-pointer">
-                      <span className="material-symbols-outlined text-primary bg-primary/5 p-2 rounded-lg group-hover:bg-primary group-hover:text-white transition-colors">how_to_reg</span>
-                      <span className="font-bold">Validate Accounts</span>
-                    </button>
-                    <button onClick={() => setIsBlockModalOpen(true)} className="flex items-center gap-3 bg-surface px-6 py-4 rounded-xl border border-outline-variant/30 hover:border-red-600 transition-all shadow-sm group cursor-pointer">
-                      <span className="material-symbols-outlined text-red-600 bg-red-50 p-2 rounded-lg group-hover:bg-red-600 group-hover:text-white transition-colors">lock</span>
-                      <span className="font-bold">Block Accounts</span>
-                    </button>
-                  </div>
-                </section>
+                <AdminAccounts />
               </div>
             ) : activeTab === 'oversight' ? (
               <NationalOversightTab />

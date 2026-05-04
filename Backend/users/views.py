@@ -2,12 +2,20 @@ from rest_framework import status
 from rest_framework.response import Response
 from rest_framework.decorators import api_view, permission_classes, parser_classes
 from rest_framework.permissions import AllowAny, IsAdminUser, IsAuthenticated
+import csv
+from django.http import HttpResponse
+from django.utils import timezone
+from datetime import timedelta
 from rest_framework.parsers import MultiPartParser, FormParser
 from django.core.mail import send_mail
 from django.conf import settings
 from .models import User
 from .serializers import UserSerializer
 from rest_framework.authtoken.models import Token
+from django.db.models import Sum, Count
+from products.models import Product, Category, OfficialPrice
+from orders.models import Order, OrderItem
+from django.db.models.functions import TruncWeek
 
 # 1. تسجيل مستخدم جديد مع إرسال إيميل ترحيبي
 @api_view(['POST'])
@@ -133,6 +141,14 @@ def toggle_user_block(request, user_id):
     except User.DoesNotExist:
         return Response({'error': 'User not found'}, status=404)
 
+# get all users list
+@api_view(['GET'])
+@permission_classes([IsAdminUser])
+def get_all_users(request):
+    users = User.objects.filter(is_staff=False).order_by('-created_at')
+    serializer = UserSerializer(users, many=True, context={'request': request})
+    return Response(serializer.data, status=200)
+
 # Admin Dashboard Stats
 @api_view(['GET'])
 @permission_classes([IsAdminUser])
@@ -143,6 +159,39 @@ def get_admin_stats(request):
         "active_accounts": User.objects.filter(status='active', is_staff=False).count(),
         "blocked_accounts": User.objects.filter(status='blocked', is_staff=False).count(),
         "rejected_accounts": User.objects.filter(status='rejected', is_staff=False).count(),
+    }
+    return Response(data, status=200)
+
+# Market & Category Analytics
+@api_view(['GET'])
+@permission_classes([IsAdminUser])
+def get_market_analytics(request):
+    total_volume = Order.objects.filter(is_paid=True).aggregate(Sum('total_amount'))['total_amount__sum'] or 0
+    total_categories = Category.objects.count()
+    total_products = Product.objects.count()
+    total_orders = Order.objects.count()
+
+    # Category Success (Revenue per Category)
+    # We need to join OrderItem -> Product -> Category
+    from orders.models import OrderItem
+    category_revenue = Category.objects.annotate(
+        revenue=Sum('products__orderitem__price_at_purchase')
+    ).values('name', 'revenue').order_by('-revenue')
+
+    # Category by Orders
+    category_orders = Category.objects.annotate(
+        order_count=Count('products__orderitem__order', distinct=True)
+    ).values('name', 'order_count').order_by('-order_count')
+
+    data = {
+        "stats": {
+            "transaction_volume": float(total_volume),
+            "total_categories": total_categories,
+            "total_products": total_products,
+            "total_orders": total_orders
+        },
+        "revenue_by_category": list(category_revenue),
+        "orders_by_category": list(category_orders)
     }
     return Response(data, status=200)
 
@@ -165,3 +214,134 @@ def manage_profile(request):
                 "user": serializer.data
             }, status=200)
         return Response(serializer.errors, status=400)
+
+# Transaction & Price Analytics
+@api_view(['GET'])
+@permission_classes([IsAdminUser])
+def get_transaction_analytics(request):
+    time_filter = request.query_params.get('time_filter', 'All Time')
+    
+    # Base Querysets
+    orders_qs = Order.objects.all()
+    order_items_qs = OrderItem.objects.filter(order__is_paid=True)
+
+    # Apply Time Filtering
+    now = timezone.now()
+    if time_filter == 'Today':
+        start_date = now.replace(hour=0, minute=0, second=0, microsecond=0)
+        orders_qs = orders_qs.filter(created_at__gte=start_date)
+        order_items_qs = order_items_qs.filter(order__created_at__gte=start_date)
+    elif time_filter == 'Last 7 Days':
+        start_date = now - timedelta(days=7)
+        orders_qs = orders_qs.filter(created_at__gte=start_date)
+        order_items_qs = order_items_qs.filter(order__created_at__gte=start_date)
+    elif time_filter == 'This Month':
+        start_date = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+        orders_qs = orders_qs.filter(created_at__gte=start_date)
+        order_items_qs = order_items_qs.filter(order__created_at__gte=start_date)
+
+    # 1. KPIs (Calculated from filtered orders)
+    total_orders = orders_qs.count()
+    total_products = Product.objects.count()
+    # Successful is any order confirmed delivered by transporter
+    successful_orders = orders_qs.filter(status='delivered').count()
+    total_volume = orders_qs.filter(is_paid=True).aggregate(Sum('total_amount'))['total_amount__sum'] or 0
+
+    # 2. Transaction History (Recent 50 from filtered)
+    transactions_qs = orders_qs.select_related('buyer', 'farmer').order_by('-created_at')[:50]
+    transactions = []
+    for t in transactions_qs:
+        transactions.append({
+            "id": f"TXN-{t.id}",
+            "date": t.created_at.strftime('%b %d, %Y'),
+            "buyer": t.buyer.full_name or t.buyer.username,
+            "seller": t.farmer.full_name or t.farmer.username,
+            "amount": f"{t.total_amount} DA",
+            "status": t.status.capitalize()
+        })
+
+    # 3. Weekly Orders per Product (Line Chart Data - usually better for All Time or Long Period)
+    # We use the filtered order_items_qs
+    weekly_stats_qs = order_items_qs.annotate(
+        week=TruncWeek('order__created_at')
+    ).values('week', 'product__name').annotate(
+        count=Count('id')
+    ).order_by('week')
+
+    formatted_weekly = {}
+    for entry in weekly_stats_qs:
+        week_start = entry['week']
+        week_str = week_start.strftime('%d %b') # e.g. "24 Oct"
+        prod_name = entry['product__name']
+        if week_str not in formatted_weekly:
+            formatted_weekly[week_str] = {"week": week_str}
+        formatted_weekly[week_str][prod_name] = entry['count']
+
+    official_products = list(OfficialPrice.objects.values_list('product_name', flat=True))
+    ordered_products = [entry['product__name'] for entry in weekly_stats_qs]
+    all_products = sorted(list(set(official_products + ordered_products)))
+
+    return Response({
+        "stats": {
+            "total_orders": total_orders,
+            "total_products": total_products,
+            "successful_orders": successful_orders,
+            "total_volume": float(total_volume)
+        },
+        "transactions": transactions,
+        "weekly_orders": list(formatted_weekly.values()),
+        "product_list": all_products
+    }, status=200)
+
+@api_view(['GET'])
+@permission_classes([AllowAny])
+def export_transactions_csv(request):
+    # Manual Token Auth for new tab downloads
+    token_key = request.query_params.get('token')
+    user = None
+    if token_key:
+        try:
+            token_obj = Token.objects.get(key=token_key)
+            user = token_obj.user
+        except Token.DoesNotExist:
+            return HttpResponse("Invalid Token", status=401)
+    elif request.user.is_authenticated:
+        user = request.user
+
+    if not user or not user.is_staff:
+        return HttpResponse("Unauthorized access", status=403)
+
+    response = HttpResponse(content_type='text/csv')
+    response['Content-Disposition'] = 'attachment; filename="transactions_report.csv"'
+    
+    writer = csv.writer(response)
+    writer.writerow(['Order ID', 'Date', 'Buyer', 'Farmer', 'Amount', 'Status', 'Paid'])
+    
+    orders = Order.objects.all().select_related('buyer', 'farmer').order_by('-created_at')
+    for o in orders:
+        writer.writerow([
+            o.id,
+            o.created_at.strftime('%Y-%m-%d %H:%M'),
+            o.buyer.full_name or o.buyer.username,
+            o.farmer.full_name or o.farmer.username,
+            o.total_amount,
+            o.status,
+            "Yes" if o.is_paid else "No"
+        ])
+    
+    return response
+
+@api_view(['GET'])
+@permission_classes([IsAdminUser])
+def get_price_history(request, price_id):
+    from products.models import PriceHistory
+    history = PriceHistory.objects.filter(official_price_id=price_id).order_by('-changed_at')
+    
+    data = []
+    for h in history:
+        data.append({
+            "price": str(h.price),
+            "date": h.changed_at.strftime('%Y-%m-%d %H:%M')
+        })
+    
+    return Response(data, status=200)

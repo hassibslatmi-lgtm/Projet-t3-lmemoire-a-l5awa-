@@ -1,13 +1,18 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import axios from 'axios';
 import NotificationDropdown from './NotificationDropdown';
 import ChatWidget from './ChatWidget';
 import BuyerStockPurchases from './BuyerStockPurchases';
-import { LineChart, Line, AreaChart, Area, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip as RechartsTooltip, ResponsiveContainer, Legend } from 'recharts';
+import { LineChart, Line, AreaChart, Area, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip as RechartsTooltip, ResponsiveContainer, Legend, Cell } from 'recharts';
 
 
 const BASE_URL = 'http://127.0.0.1:8000';
+
+const COLORS = [
+  '#2563eb', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6', 
+  '#ec4899', '#06b6d4', '#f97316', '#14b8a6', '#6366f1'
+];
 
 const statusConfig = {
   'Delivered': { color: 'bg-green-100 text-green-700 border-green-200', icon: 'check_circle' },
@@ -19,7 +24,7 @@ export default function BuyerDashboard() {
   const navigate = useNavigate();
   const fileInputRef = useRef(null);
 
-  const [activeSection, setActiveSection] = useState('profile');
+  const [activeSection, setActiveSection] = useState('dashboard');
   const [profilePic, setProfilePic] = useState('https://via.placeholder.com/150');
   const [profile, setProfile] = useState({
     full_name: '',
@@ -42,10 +47,19 @@ export default function BuyerDashboard() {
   const [totalSpending, setTotalSpending] = useState(0);
   const [selectedOrder, setSelectedOrder] = useState(null);
   const [complaintsList, setComplaintsList] = useState([
-
     { id: 'CMP-001', subject: 'Late Delivery', status: 'Resolved', date: '2026-04-15' },
     { id: 'CMP-002', subject: 'Damaged Products', status: 'Pending', date: '2026-04-28' },
   ]);
+  const [stats, setStats] = useState({
+    total_orders: 0,
+    total_spent: 0,
+    market_products_count: 0,
+    spending_history: [],
+    category_distribution: [],
+    market_products: [],
+    price_trend: { product_name: 'Tomatoes', data: [] }
+  });
+  const [selectedTrendProduct, setSelectedTrendProduct] = useState('');
 
   const token = localStorage.getItem('agrigov_token');
 
@@ -82,12 +96,12 @@ export default function BuyerDashboard() {
   ];
 
   const priceTrendData = [
-    { week: 'Week 1', price: 120 },
-    { week: 'Week 2', price: 115 },
-    { week: 'Week 3', price: 130 },
-    { week: 'Week 4', price: 125 },
-    { week: 'Week 5', price: 140 },
-    { week: 'Week 6', price: 135 },
+    { label: 'Week 1', price: 120 },
+    { label: 'Week 2', price: 115 },
+    { label: 'Week 3', price: 130 },
+    { label: 'Week 4', price: 125 },
+    { label: 'Week 5', price: 140 },
+    { label: 'Week 6', price: 135 },
   ];
 
   useEffect(() => {
@@ -136,14 +150,6 @@ export default function BuyerDashboard() {
         setOrders(mappedOrders);
         setRawOrders(ordersRes.data);
 
-
-        // Calculate total spending for stats
-        const total = mappedOrders.reduce((sum, order) => {
-          const amount = parseFloat(order.price.replace('DZD ', '')) || 0;
-          return sum + amount;
-        }, 0);
-        setTotalSpending(total);
-
       } catch (err) {
         console.error('Fetch error:', err);
       } finally {
@@ -152,6 +158,55 @@ export default function BuyerDashboard() {
     };
     fetchData();
   }, [token]);
+
+  useEffect(() => {
+    const fetchStats = async () => {
+      try {
+        const headers = { Authorization: `Token ${token}` };
+        const url = selectedTrendProduct 
+          ? `${BASE_URL}/api/orders/buyer-stats/?product=${encodeURIComponent(selectedTrendProduct)}`
+          : `${BASE_URL}/api/orders/buyer-stats/`;
+        const statsRes = await axios.get(url, { headers });
+        setStats(statsRes.data);
+        setTotalSpending(statsRes.data.total_spent);
+      } catch (err) {
+        console.error('Stats fetch error:', err);
+      }
+    };
+    if (token) fetchStats();
+  }, [token, selectedTrendProduct]);
+  
+  // --- Winner Products Calculation ---
+  const winnerProducts = useMemo(() => {
+    if (!rawOrders || rawOrders.length === 0) return [];
+
+    const productMap = {};
+    rawOrders.forEach(order => {
+      if (!order.items) return;
+      order.items.forEach(item => {
+        const id = item.product; // Assuming this is the product ID
+        const name = item.product_name || 'Unknown Product';
+        
+        if (!productMap[id]) {
+          productMap[id] = {
+            id: id,
+            name: name,
+            orders: 0,
+            quantity: 0,
+            spent: 0,
+            img: getImageUrl(item.product_image)
+          };
+        }
+        productMap[id].orders += 1;
+        productMap[id].quantity += parseFloat(item.quantity) || 0;
+        productMap[id].spent += (parseFloat(item.price) * parseFloat(item.quantity)) || 0;
+      });
+    });
+
+    return Object.values(productMap)
+      .sort((a, b) => b.spent - a.spent)
+      .slice(0, 5); // Top 5
+  }, [rawOrders]);
 
   const handleChange = (e) => {
     const { name, value } = e.target;
@@ -236,6 +291,7 @@ export default function BuyerDashboard() {
   };
 
   const navItems = [
+    { key: 'dashboard', label: 'Dashboard', icon: 'dashboard' },
     { key: 'profile', label: 'Manage Profile', icon: 'person' },
     { key: 'orders', label: 'My Orders', icon: 'receipt_long' },
     { key: 'stock', label: 'Stock & Purchases', icon: 'inventory' },
@@ -313,10 +369,15 @@ export default function BuyerDashboard() {
             <div className="flex-1 max-w-md hidden sm:block">
               <div className="relative group">
                 <span className="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-on-surface-variant group-focus-within:text-primary transition-colors">search</span>
-                <input className="w-full bg-surface-container-lowest border border-outline-variant/50 rounded-xl pl-10 pr-4 py-2 text-sm focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all outline-none" placeholder="Search orders..." type="text" />
+                <input className="w-full bg-surface-container-lowest border border-outline-variant/50 rounded-xl pl-10 pr-4 py-2 text-sm focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all outline-none" placeholder="Search data, reports, or products..." type="text" />
               </div>
             </div>
             <div className="flex items-center gap-4 ml-auto">
+              <div className="hidden sm:flex items-center gap-4 mr-2">
+                <button className="w-10 h-10 flex items-center justify-center rounded-full hover:bg-surface-container transition-colors text-on-surface-variant">
+                  <span className="material-symbols-outlined">help</span>
+                </button>
+              </div>
               <NotificationDropdown role="buyer" />
               <div className="h-8 w-px bg-outline-variant/30 mx-2 hidden sm:block"></div>
               <button onClick={() => navigate('/login')} className="flex items-center gap-2 text-red-600 hover:bg-red-50 px-3 py-2 rounded-lg transition-colors text-sm font-semibold">
@@ -327,12 +388,297 @@ export default function BuyerDashboard() {
           </header>
 
           {/* ══ PAGE CONTENT ══ */}
-          <div className="p-4 md:p-8 space-y-8 flex-1 max-w-5xl mx-auto w-full">
+          <div className="p-4 md:p-8 space-y-8 flex-1 w-full">
 
+
+            {/* ─── DASHBOARD SECTION ─── */}
+            {activeSection === 'dashboard' && (
+              <div className="space-y-8 animate-in fade-in slide-in-from-bottom-6 duration-700">
+                
+                {/* ── Welcome Header ── */}
+                <div className="flex flex-col md:flex-row md:items-center justify-between gap-6 px-2">
+                  <div className="space-y-1">
+                    <h1 className="text-3xl font-black text-on-surface tracking-tight leading-none flex items-center gap-3">
+                      Dashboard Analytics
+                      <span className="text-xs bg-primary/10 text-primary px-2 py-0.5 rounded-full font-black uppercase tracking-widest">Live</span>
+                    </h1>
+                    <p className="text-on-surface-variant font-medium opacity-70">Welcome back, {profile.full_name?.split(' ')[0] || 'User'}. Here's your account overview.</p>
+                  </div>
+                  <div className="flex items-center gap-4">
+                    <div className="flex items-center gap-2 px-5 py-2.5 bg-surface rounded-2xl border border-outline-variant/30 text-[11px] font-black text-on-surface-variant shadow-sm">
+                      <span className="material-symbols-outlined text-sm text-primary">calendar_month</span>
+                      {new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }).toUpperCase()}
+                    </div>
+                  </div>
+                </div>
+
+                {/* ── Stats Cards Row (4 Cards) ── */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+                  {[
+                    { label: 'Total Orders', value: stats.total_orders, icon: 'shopping_cart', color: 'blue', trend: '+12%', trendColor: 'text-green-500' },
+                    { label: 'Total Spending', value: `${stats.total_spent.toLocaleString()} DA`, icon: 'payments', color: 'emerald', trend: 'Monthly', trendColor: 'text-blue-500' },
+                    { label: 'Market Products', value: stats.market_products_count, icon: 'storefront', color: 'amber', trend: 'Live', trendColor: 'text-amber-500' },
+                    { label: 'Active Complaints', value: complaintsList.filter(c => c.status !== 'Resolved').length, icon: 'report_gmailerrorred', color: 'red', trend: 'Action Required', trendColor: 'text-red-500' },
+                  ].map((s, idx) => (
+                    <div key={idx} className="bg-surface p-8 rounded-[2rem] border border-outline-variant/20 shadow-sm hover:shadow-md transition-all group flex flex-col justify-between h-48">
+                      <div className="flex justify-between items-start">
+                        <div className={`w-14 h-14 bg-${s.color}-500/10 text-${s.color}-600 rounded-2xl flex items-center justify-center group-hover:scale-110 transition-transform`}>
+                          <span className="material-symbols-outlined text-3xl font-black">{s.icon}</span>
+                        </div>
+                        <span className={`text-[10px] font-black uppercase tracking-widest ${s.trendColor}`}>{s.trend}</span>
+                      </div>
+                      <div>
+                        <p className="text-xs font-bold text-on-surface-variant opacity-60 uppercase tracking-widest">{s.label}</p>
+                        <h3 className="text-3xl font-black text-on-surface mt-1">{s.value}</h3>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+
+                {/* ── Quick Actions (3 Buttons) ── */}
+                <div className="flex items-center gap-3 px-2">
+                  <span className="material-symbols-outlined text-primary">bolt</span>
+                  <h2 className="font-black text-on-surface uppercase tracking-widest text-sm">Quick Actions</h2>
+                </div>
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                  {[
+                    { label: 'Browse Market', icon: 'storefront', action: () => navigate('/home') },
+                    { label: 'Manage Profile', icon: 'person', action: () => setActiveSection('profile') },
+                    { label: 'View Complaints', icon: 'report_gmailerrorred', action: () => setActiveSection('complaints') },
+                  ].map((btn, idx) => (
+                    <button 
+                      key={idx}
+                      onClick={btn.action}
+                      className="bg-surface border border-outline-variant/30 p-6 rounded-2xl flex items-center gap-4 hover:border-primary hover:bg-primary/5 transition-all group shadow-sm"
+                    >
+                      <div className="w-10 h-10 rounded-xl bg-surface-container-high flex items-center justify-center text-on-surface-variant group-hover:bg-primary group-hover:text-white transition-all">
+                        <span className="material-symbols-outlined text-xl">{btn.icon}</span>
+                      </div>
+                      <span className="font-bold text-on-surface">{btn.label}</span>
+                    </button>
+                  ))}
+                </div>
+
+                {/* ── Analytics Section ── */}
+                <div className="grid grid-cols-1 xl:grid-cols-3 gap-8">
+                  {/* Spending History Chart */}
+                  <div className="xl:col-span-2 bg-surface p-8 rounded-[2rem] border border-outline-variant/30 shadow-sm space-y-6">
+                    <div className="flex items-center justify-between">
+                      <div>
+                        <h2 className="text-xl font-black text-on-surface flex items-center gap-3 tracking-tight">
+                          Spending Behavior
+                          <span className="text-[10px] bg-blue-100 text-blue-600 px-2 py-0.5 rounded-full uppercase">Analytics</span>
+                        </h2>
+                        <p className="text-xs text-on-surface-variant font-medium mt-1">Transaction history and spending trends over time.</p>
+                      </div>
+                      <div className="flex gap-2">
+                        <span className="size-3 rounded-full bg-blue-500 shadow-lg shadow-blue-500/30"></span>
+                        <span className="size-3 rounded-full bg-blue-100"></span>
+                      </div>
+                    </div>
+                    <div className="h-[350px]">
+                      <ResponsiveContainer width="100%" height="100%">
+                        <AreaChart data={stats.spending_history.length > 0 ? stats.spending_history : spendingHistoryData}>
+                          <defs>
+                            <linearGradient id="dashboardSpending" x1="0" y1="0" x2="0" y2="1">
+                              <stop offset="5%" stopColor="#3b82f6" stopOpacity={0.2} />
+                              <stop offset="95%" stopColor="#3b82f6" stopOpacity={0} />
+                            </linearGradient>
+                          </defs>
+                          <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
+                          <XAxis dataKey="month" axisLine={false} tickLine={false} tick={{ fontSize: 11, fill: '#64748b', fontWeight: 'bold' }} dy={10} />
+                          <YAxis axisLine={false} tickLine={false} tick={{ fontSize: 11, fill: '#64748b', fontWeight: 'bold' }} />
+                          <RechartsTooltip contentStyle={{ borderRadius: '24px', border: 'none', boxShadow: '0 10px 15px -3px rgb(0 0 0 / 0.1)' }} />
+                          <Area type="monotone" dataKey="amount" stroke="#3b82f6" strokeWidth={4} fillOpacity={1} fill="url(#dashboardSpending)" />
+                        </AreaChart>
+                      </ResponsiveContainer>
+                    </div>
+                  </div>
+
+                  {/* Market Price Trend Chart */}
+                  <div className="bg-surface p-8 rounded-[2rem] border border-outline-variant/30 shadow-sm space-y-6 flex flex-col">
+                    <div className="space-y-4">
+                      <h2 className="text-xl font-black text-on-surface flex items-center gap-3 tracking-tight">
+                        Market Price
+                        <span className="text-[10px] bg-amber-100 text-amber-600 px-2 py-0.5 rounded-full uppercase">Live</span>
+                      </h2>
+                      <div className="bg-surface-container-low p-1.5 rounded-2xl flex items-center gap-2 border border-outline-variant/20">
+                        <select 
+                          value={selectedTrendProduct || stats.price_trend.product_name}
+                          onChange={(e) => setSelectedTrendProduct(e.target.value)}
+                          className="w-full bg-transparent text-xs font-black text-on-surface px-3 py-2 outline-none cursor-pointer"
+                        >
+                          {stats.market_products?.map(p => (
+                            <option key={p} value={p}>{p}</option>
+                          ))}
+                          {stats.market_products?.length === 0 && <option value="Tomatoes">Tomatoes</option>}
+                        </select>
+                      </div>
+                    </div>
+                    <div className="flex-1 min-h-[300px]">
+                      <ResponsiveContainer width="100%" height="100%">
+                        <LineChart data={stats.price_trend.data.length > 0 ? stats.price_trend.data : priceTrendData}>
+                          <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
+                          <XAxis dataKey="label" axisLine={false} tickLine={false} tick={{ fontSize: 10, fill: '#64748b', fontWeight: 'bold' }} />
+                          <YAxis axisLine={false} tickLine={false} tick={{ fontSize: 10, fill: '#64748b', fontWeight: 'bold' }} />
+                          <RechartsTooltip contentStyle={{ borderRadius: '20px', border: 'none' }} />
+                          <Line type="monotone" dataKey="price" stroke="#f59e0b" strokeWidth={3} dot={{ r: 4, strokeWidth: 2, fill: '#fff' }} />
+                        </LineChart>
+                      </ResponsiveContainer>
+                    </div>
+                  </div>
+                </div>
+
+                {/* ── Winner Products Section ── */}
+                <div className="bg-surface rounded-[2rem] border border-outline-variant/30 shadow-sm overflow-hidden">
+                  <div className="px-8 py-6 border-b border-outline-variant/10 flex items-center justify-between bg-surface-container-low/30">
+                    <div>
+                      <h2 className="text-xl font-black text-on-surface tracking-tight flex items-center gap-2">
+                        <span className="material-symbols-outlined text-amber-500">emoji_events</span>
+                        Your Winner Products
+                      </h2>
+                      <p className="text-xs text-on-surface-variant font-medium mt-1">Products you purchase most frequently and spend the most on.</p>
+                    </div>
+                  </div>
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left">
+                      <thead className="bg-surface-container-low/50 text-[10px] uppercase font-black text-on-surface-variant tracking-widest border-b border-outline-variant/10">
+                        <tr>
+                          <th className="px-8 py-4">Rank</th>
+                          <th className="px-8 py-4">Product</th>
+                          <th className="px-8 py-4 text-center">Orders</th>
+                          <th className="px-8 py-4 text-center">Qty Bought</th>
+                          <th className="px-8 py-4 text-right">Total Spent</th>
+                          <th className="px-8 py-4 text-center">Action</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-outline-variant/10">
+                        {winnerProducts.length === 0 ? (
+                          <tr>
+                            <td colSpan="6" className="px-8 py-12 text-center text-on-surface-variant opacity-60 font-bold">
+                              No purchase history yet.
+                            </td>
+                          </tr>
+                        ) : (
+                          winnerProducts.map((p, i) => (
+                            <tr key={p.id} className="hover:bg-surface-container-lowest transition-colors group">
+                              <td className="px-8 py-4">
+                                {i < 3 ? (
+                                  <div className={`w-8 h-8 rounded-full flex items-center justify-center text-xs font-black ${i === 0 ? 'bg-amber-100 text-amber-700' : i === 1 ? 'bg-slate-100 text-slate-600' : 'bg-orange-100 text-orange-700'}`}>
+                                    {i === 0 ? '🥇' : i === 1 ? '🥈' : '🥉'}
+                                  </div>
+                                ) : (
+                                  <span className="text-on-surface-variant font-bold text-sm pl-3">{i + 1}</span>
+                                )}
+                              </td>
+                              <td className="px-8 py-4">
+                                <div className="flex items-center gap-3">
+                                  <img src={p.img} className="size-10 rounded-xl object-cover border border-outline-variant/20 group-hover:scale-110 transition-transform" alt={p.name} />
+                                  <span className="font-bold text-sm text-on-surface">{p.name}</span>
+                                </div>
+                              </td>
+                              <td className="px-8 py-4 text-center font-bold text-on-surface-variant">{p.orders}</td>
+                              <td className="px-8 py-4 text-center font-bold text-on-surface-variant">{p.quantity} KG</td>
+                              <td className="px-8 py-4 text-right font-black text-primary">{p.spent.toLocaleString()} DA</td>
+                              <td className="px-8 py-4 text-center">
+                                <button 
+                                  onClick={() => navigate(`/product/${p.id}`)}
+                                  className="px-4 py-1.5 bg-primary/10 text-primary text-xs font-black rounded-lg hover:bg-primary hover:text-white transition-all"
+                                >
+                                  View Detail
+                                </button>
+                              </td>
+                            </tr>
+                          ))
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+
+                {/* ── Bottom Section: Categories & Recent Activity ── */}
+                <div className="grid grid-cols-1 xl:grid-cols-3 gap-8">
+                  {/* Recent Activity Table (xl:col-span-2) */}
+                  <div className="xl:col-span-2 bg-surface rounded-[2rem] border border-outline-variant/30 shadow-sm overflow-hidden">
+                    <div className="px-8 py-6 border-b border-outline-variant/10 flex items-center justify-between bg-surface-container-low/30">
+                      <h2 className="text-xl font-black text-on-surface tracking-tight">Recent Activity</h2>
+                      <button onClick={() => setActiveSection('orders')} className="text-xs font-black uppercase text-primary tracking-widest hover:underline">View All</button>
+                    </div>
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-left">
+                        <thead className="bg-surface-container-low/50 text-[10px] uppercase font-black text-on-surface-variant tracking-widest border-b border-outline-variant/10">
+                          <tr>
+                            <th className="px-8 py-4">Action</th>
+                            <th className="px-8 py-4">Product / Item</th>
+                            <th className="px-8 py-4">Date</th>
+                            <th className="px-8 py-4 text-right">Amount / Status</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-outline-variant/10">
+                          {orders.slice(0, 5).map(order => {
+                            const sc = statusConfig[order.status] || statusConfig['Order Placed'];
+                            return (
+                              <tr key={order.id} className="hover:bg-surface-container-lowest transition-colors group">
+                                <td className="px-8 py-4">
+                                  <div className="flex items-center gap-3">
+                                    <div className="w-10 h-10 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center">
+                                      <span className="material-symbols-outlined text-lg">shopping_cart</span>
+                                    </div>
+                                    <span className="font-bold text-sm text-on-surface">Purchase</span>
+                                  </div>
+                                </td>
+                                <td className="px-8 py-4">
+                                  <div className="flex items-center gap-3">
+                                    <img src={order.img} className="size-8 rounded-lg object-cover border border-outline-variant/20" alt="" />
+                                    <span className="font-bold text-sm text-on-surface-variant">{order.product}</span>
+                                  </div>
+                                </td>
+                                <td className="px-8 py-4 text-xs font-bold text-on-surface-variant opacity-60">
+                                  {new Date(order.date).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}
+                                </td>
+                                <td className="px-8 py-4 text-right">
+                                  <div className="space-y-1">
+                                    <p className="font-black text-primary text-sm">{order.price.split(' ')[1]} DA</p>
+                                    <span className={`text-[8px] font-black uppercase px-2 py-0.5 rounded-md border ${sc.color}`}>{order.status}</span>
+                                  </div>
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+
+                  {/* Most Purchased Categories */}
+                  <div className="bg-surface p-8 rounded-[2rem] border border-outline-variant/30 shadow-sm space-y-6">
+                    <h2 className="text-xl font-black text-on-surface flex items-center gap-3 tracking-tight">
+                      Category Distribution
+                      <span className="text-[10px] bg-emerald-100 text-emerald-600 px-2 py-0.5 rounded-full uppercase">Top</span>
+                    </h2>
+                    <div className="h-[350px]">
+                      <ResponsiveContainer width="100%" height="100%">
+                        <BarChart data={stats.category_distribution.length > 0 ? stats.category_distribution : orderAnalyticsData}>
+                          <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
+                          <XAxis dataKey="name" axisLine={false} tickLine={false} tick={{ fontSize: 10, fill: '#64748b', fontWeight: 'bold' }} />
+                          <YAxis axisLine={false} tickLine={false} tick={{ fontSize: 10, fill: '#64748b', fontWeight: 'bold' }} />
+                          <RechartsTooltip cursor={{ fill: '#f8fafc' }} contentStyle={{ borderRadius: '20px', border: 'none' }} />
+                          <Bar dataKey="volume" radius={[6, 6, 0, 0]} barSize={40}>
+                            {(stats.category_distribution.length > 0 ? stats.category_distribution : orderAnalyticsData).map((entry, index) => (
+                              <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
+                            ))}
+                          </Bar>
+                        </BarChart>
+                      </ResponsiveContainer>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
 
             {/* ─── MANAGE PROFILE ─── */}
             {activeSection === 'profile' && (
-              <>
+              <div className="max-w-5xl mx-auto space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-500">
                 {/* Welcome Banner */}
                 <div className="bg-primary/5 border border-primary/15 rounded-xl px-6 py-5 flex items-center gap-4">
                   <span className="material-symbols-outlined text-primary text-3xl" style={{ fontVariationSettings: "'FILL' 1" }}>waving_hand</span>
@@ -468,7 +814,7 @@ export default function BuyerDashboard() {
                     </div>
                   </div>
                 </section>
-              </>
+              </div>
             )}
 
             {/* ─── MY ORDERS ─── */}
@@ -503,7 +849,7 @@ export default function BuyerDashboard() {
                     </div>
                     <div>
                       <p className="text-xs font-black text-on-surface-variant uppercase tracking-widest mb-1">Total Spending</p>
-                      <h3 className="text-2xl font-black text-on-surface">{totalSpending.toLocaleString()} DZD</h3>
+                      <h3 className="text-2xl font-black text-on-surface">{stats.total_spent.toLocaleString()} DZD</h3>
                     </div>
                   </div>
 
@@ -513,7 +859,7 @@ export default function BuyerDashboard() {
                     </div>
                     <div>
                       <p className="text-xs font-black text-on-surface-variant uppercase tracking-widest mb-1">Market Products</p>
-                      <h3 className="text-2xl font-black text-on-surface">2,450</h3>
+                      <h3 className="text-2xl font-black text-on-surface">{stats.market_products_count.toLocaleString()}</h3>
                     </div>
                   </div>
                 </div>
@@ -575,7 +921,7 @@ export default function BuyerDashboard() {
                     <div className="bg-surface p-8 rounded-[2rem] border border-outline-variant/30 shadow-sm flex flex-col h-[500px]">
                       <div className="flex-1">
                         <ResponsiveContainer width="100%" height="100%">
-                          <AreaChart data={spendingHistoryData} margin={{ top: 10, right: 10, left: 10, bottom: 0 }}>
+                          <AreaChart data={stats.spending_history.length > 0 ? stats.spending_history : spendingHistoryData} margin={{ top: 10, right: 10, left: 10, bottom: 0 }}>
                             <defs>
                               <linearGradient id="colorSpending" x1="0" y1="0" x2="0" y2="1">
                                 <stop offset="5%" stopColor="#3b82f6" stopOpacity={0.2} />
@@ -622,15 +968,30 @@ export default function BuyerDashboard() {
                 {/* Secondary Charts Section */}
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-10">
                   <div className="space-y-6">
-                    <h2 className="text-xl font-black text-on-surface tracking-tight px-2 flex items-center gap-2">
-                      <span className="material-symbols-outlined text-amber-500 font-black">trending_up</span>
-                      Market Price Trend: Tomatoes
-                    </h2>
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 px-2">
+                      <h2 className="text-xl font-black text-on-surface tracking-tight flex items-center gap-2">
+                        <span className="material-symbols-outlined text-amber-500 font-black">trending_up</span>
+                        Market Price Trend
+                      </h2>
+                      <div className="flex items-center gap-2 bg-surface p-1.5 px-3 rounded-xl border border-outline-variant/30 shadow-sm">
+                        <span className="text-[9px] font-black uppercase text-on-surface-variant opacity-60">Select Product:</span>
+                        <select 
+                          value={selectedTrendProduct || stats.price_trend.product_name}
+                          onChange={(e) => setSelectedTrendProduct(e.target.value)}
+                          className="bg-transparent text-xs font-bold text-primary outline-none border-none cursor-pointer p-0 min-w-[80px]"
+                        >
+                          {stats.market_products?.map(p => (
+                            <option key={p} value={p}>{p}</option>
+                          ))}
+                          {stats.market_products?.length === 0 && <option value="Tomatoes">Tomatoes</option>}
+                        </select>
+                      </div>
+                    </div>
                     <div className="bg-surface p-8 rounded-[2.5rem] border border-outline-variant/30 shadow-sm h-80">
                       <ResponsiveContainer width="100%" height="100%">
-                        <LineChart data={priceTrendData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
+                        <LineChart data={stats.price_trend.data.length > 0 ? stats.price_trend.data : priceTrendData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
                           <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
-                          <XAxis dataKey="week" axisLine={false} tickLine={false} tick={{ fontSize: 11, fill: '#64748b', fontWeight: 'bold' }} dy={10} />
+                          <XAxis dataKey="label" axisLine={false} tickLine={false} tick={{ fontSize: 11, fill: '#64748b', fontWeight: 'bold' }} dy={10} />
                           <YAxis axisLine={false} tickLine={false} tick={{ fontSize: 11, fill: '#64748b', fontWeight: 'bold' }} />
                           <RechartsTooltip contentStyle={{ borderRadius: '20px', border: 'none', boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)' }} />
                           <Line type="monotone" dataKey="price" stroke="#f59e0b" strokeWidth={4} dot={{ r: 6, strokeWidth: 3, fill: '#fff' }} activeDot={{ r: 8 }} />
@@ -646,7 +1007,7 @@ export default function BuyerDashboard() {
                     </h2>
                     <div className="bg-surface p-8 rounded-[2.5rem] border border-outline-variant/30 shadow-sm h-80">
                       <ResponsiveContainer width="100%" height="100%">
-                        <BarChart data={orderAnalyticsData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
+                        <BarChart data={stats.category_distribution.length > 0 ? stats.category_distribution : orderAnalyticsData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
                           <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
                           <XAxis dataKey="name" axisLine={false} tickLine={false} tick={{ fontSize: 11, fill: '#64748b', fontWeight: 'bold' }} dy={10} />
                           <YAxis axisLine={false} tickLine={false} tick={{ fontSize: 11, fill: '#64748b', fontWeight: 'bold' }} />
@@ -686,48 +1047,123 @@ export default function BuyerDashboard() {
             {/* ─── COMPLAINTS & REPORTS ─── */}
 
             {activeSection === 'complaints' && (
-              <div className="space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-500">
-                <div className="bg-red-500/5 border border-red-500/15 rounded-xl px-6 py-5 flex items-center gap-4">
-                  <span className="material-symbols-outlined text-red-500 text-3xl">report_gmailerrorred</span>
-                  <div>
-                    <h1 className="text-xl font-black text-on-surface">Complaints & Reports</h1>
-                    <p className="text-on-surface-variant text-sm mt-0.5">View the status of your reported issues and platform feedback.</p>
+              <div className="max-w-6xl mx-auto space-y-10 animate-in fade-in slide-in-from-bottom-6 duration-700">
+                {/* Header Banner */}
+                <div className="bg-red-500/10 border border-red-500/20 rounded-[2rem] px-10 py-8 flex flex-col md:flex-row items-center gap-8 shadow-sm">
+                  <div className="bg-red-600 p-4 rounded-2xl text-white shadow-lg shadow-red-600/20">
+                    <span className="material-symbols-outlined text-4xl" style={{ fontVariationSettings: "'FILL' 1" }}>report_gmailerrorred</span>
+                  </div>
+                  <div className="text-center md:text-left flex-1">
+                    <h1 className="text-3xl font-black text-on-surface tracking-tight">Complaints & Support Hub</h1>
+                    <p className="text-on-surface-variant text-base mt-1 font-medium opacity-80">Track your reports, view feedback, and communicate with the administration team.</p>
+                  </div>
+                  <button 
+                    onClick={() => setShowComplaintModal(true)}
+                    className="bg-red-600 text-white px-8 py-4 rounded-2xl font-black text-sm flex items-center gap-3 hover:bg-red-700 transition-all shadow-xl shadow-red-600/20 hover:scale-105 active:scale-95"
+                  >
+                    <span className="material-symbols-outlined text-xl">add</span>
+                    New Complaint
+                  </button>
+                </div>
+
+                {/* Complaint Stats */}
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                  <div className="bg-surface p-6 rounded-[2rem] border border-outline-variant/30 shadow-sm flex items-center gap-5">
+                    <div className="w-14 h-14 bg-red-50 text-red-600 rounded-2xl flex items-center justify-center">
+                      <span className="material-symbols-outlined text-2xl font-black">assignment_late</span>
+                    </div>
+                    <div>
+                      <p className="text-xs font-black text-on-surface-variant uppercase tracking-widest mb-1">Total Reports</p>
+                      <h3 className="text-2xl font-black text-on-surface">{complaintsList.length}</h3>
+                    </div>
+                  </div>
+
+                  <div className="bg-surface p-6 rounded-[2rem] border border-outline-variant/30 shadow-sm flex items-center gap-5">
+                    <div className="w-14 h-14 bg-amber-50 text-amber-600 rounded-2xl flex items-center justify-center">
+                      <span className="material-symbols-outlined text-2xl font-black">pending_actions</span>
+                    </div>
+                    <div>
+                      <p className="text-xs font-black text-on-surface-variant uppercase tracking-widest mb-1">Pending Review</p>
+                      <h3 className="text-2xl font-black text-on-surface">{complaintsList.filter(c => c.status === 'Pending').length}</h3>
+                    </div>
+                  </div>
+
+                  <div className="bg-surface p-6 rounded-[2rem] border border-outline-variant/30 shadow-sm flex items-center gap-5">
+                    <div className="w-14 h-14 bg-emerald-50 text-emerald-600 rounded-2xl flex items-center justify-center">
+                      <span className="material-symbols-outlined text-2xl font-black">task_alt</span>
+                    </div>
+                    <div>
+                      <p className="text-xs font-black text-on-surface-variant uppercase tracking-widest mb-1">Resolved Issues</p>
+                      <h3 className="text-2xl font-black text-on-surface">{complaintsList.filter(c => c.status === 'Resolved').length}</h3>
+                    </div>
                   </div>
                 </div>
 
-                <section className="bg-surface rounded-2xl border border-outline-variant/30 shadow-sm overflow-hidden">
+                {/* Submission History Table */}
+                <div className="bg-surface rounded-[2rem] border border-outline-variant/30 shadow-sm overflow-hidden">
+                  <div className="px-8 py-6 border-b border-outline-variant/10 flex items-center justify-between bg-surface-container-low/30">
+                    <h2 className="text-xl font-black text-on-surface tracking-tight">Submission History</h2>
+                    <div className="relative group">
+                      <span className="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-on-surface-variant text-sm opacity-50">search</span>
+                      <input 
+                        type="text" 
+                        placeholder="Search issues..." 
+                        className="bg-surface-container-low/50 border border-outline-variant/20 rounded-xl py-2 pl-9 pr-4 text-xs font-bold outline-none focus:border-red-500/50 transition-all w-48"
+                      />
+                    </div>
+                  </div>
                   <div className="overflow-x-auto">
-                    <table className="w-full text-left">
-                      <thead className="bg-surface-container-low text-on-surface-variant text-xs uppercase font-bold border-b border-outline-variant/30">
+                    <table className="w-full text-left border-collapse">
+                      <thead className="bg-surface-container-low/50 text-[10px] uppercase font-black text-on-surface-variant tracking-widest border-b border-outline-variant/10">
                         <tr>
-                          <th className="px-6 py-4">ID</th>
-                          <th className="px-6 py-4">Issue / Subject</th>
-                          <th className="px-6 py-4">Date Submitted</th>
-                          <th className="px-6 py-4 text-right">Status</th>
+                          <th className="px-8 py-5">Issue ID</th>
+                          <th className="px-8 py-5">Problem Description</th>
+                          <th className="px-8 py-5 text-center">Submission Date</th>
+                          <th className="px-8 py-5 text-right">Current Status</th>
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-outline-variant/20">
-                        {complaintsList.map(item => (
-                          <tr key={item.id} className="hover:bg-surface-container-lowest transition-colors">
-                            <td className="px-6 py-4 font-mono font-bold text-primary text-xs">{item.id}</td>
-                            <td className="px-6 py-4">
-                              <p className="font-bold text-on-surface text-sm">{item.subject}</p>
+                      <tbody className="divide-y divide-outline-variant/10">
+                        {complaintsList.length > 0 ? complaintsList.map(item => (
+                          <tr key={item.id} className="hover:bg-red-50/30 transition-colors group">
+                            <td className="px-8 py-5">
+                              <span className="font-mono font-black text-red-600 bg-red-50 px-2 py-1 rounded text-xs">#{item.id}</span>
                             </td>
-                            <td className="px-6 py-4 text-xs font-medium text-on-surface-variant">
-                              {new Date(item.date).toLocaleDateString()}
+                            <td className="px-8 py-5">
+                              <div className="flex flex-col">
+                                <p className="font-bold text-on-surface text-sm">{item.subject}</p>
+                                <p className="text-[11px] text-on-surface-variant opacity-60 mt-0.5">Reported via Platform Dashboard</p>
+                              </div>
                             </td>
-                            <td className="px-6 py-4 text-right">
-                              <span className={`px-2.5 py-1 rounded-md text-[10px] font-black uppercase ${item.status === 'Resolved' ? 'bg-green-100 text-green-700' : 'bg-amber-100 text-amber-700'
-                                }`}>
+                            <td className="px-8 py-5 text-center">
+                              <span className="text-xs font-bold text-on-surface-variant">
+                                {new Date(item.date).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}
+                              </span>
+                            </td>
+                            <td className="px-8 py-5 text-right">
+                              <span className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[10px] font-black uppercase tracking-wider border ${
+                                item.status === 'Resolved' 
+                                ? 'bg-emerald-50 text-emerald-700 border-emerald-100' 
+                                : 'bg-amber-50 text-amber-700 border-amber-100'
+                              }`}>
+                                <span className={`w-1.5 h-1.5 rounded-full ${item.status === 'Resolved' ? 'bg-emerald-500' : 'bg-amber-500'}`}></span>
                                 {item.status}
                               </span>
                             </td>
                           </tr>
-                        ))}
+                        )) : (
+                          <tr>
+                            <td colSpan="4" className="px-8 py-20 text-center">
+                              <div className="flex flex-col items-center gap-4 opacity-40">
+                                <span className="material-symbols-outlined text-6xl">inbox</span>
+                                <p className="font-black text-lg">No reports found</p>
+                              </div>
+                            </td>
+                          </tr>
+                        )}
                       </tbody>
                     </table>
                   </div>
-                </section>
+                </div>
               </div>
             )}
           </div>
@@ -745,59 +1181,55 @@ export default function BuyerDashboard() {
 
       {/* ── Complaint Modal ── */}
       {showComplaintModal && (
-        <div className="fixed inset-0 z-[200] flex items-center justify-center bg-black/30 backdrop-blur-sm p-4">
-          <div className="bg-surface rounded-2xl shadow-2xl w-full max-w-md border border-outline-variant/30 overflow-hidden">
-            <div className="flex items-center justify-between px-6 py-4 border-b border-outline-variant/20">
-              <div className="flex items-center gap-3">
-                <span className="material-symbols-outlined text-red-500" style={{ fontVariationSettings: "'FILL' 1" }}>report_problem</span>
-                <h2 className="font-bold text-on-surface text-lg">Send a Complaint</h2>
-              </div>
-              <button onClick={() => setShowComplaintModal(false)} className="w-8 h-8 rounded-full hover:bg-surface-container flex items-center justify-center text-on-surface-variant transition-colors">
-                <span className="material-symbols-outlined text-sm">close</span>
+        <div className="fixed inset-0 z-[200] flex items-center justify-center bg-black/50 backdrop-blur-sm p-4">
+          <div className="bg-surface w-full max-w-lg rounded-[2rem] shadow-2xl border border-outline-variant/20 overflow-hidden">
+            <div className="px-8 py-6 border-b border-outline-variant/30 flex items-center justify-between bg-surface/95 backdrop-blur">
+              <h2 className="text-xl font-black text-on-surface flex items-center gap-2">
+                <span className="material-symbols-outlined text-red-500">report_gmailerrorred</span>
+                Submit Complaint
+              </h2>
+              <button onClick={() => setShowComplaintModal(false)} className="w-10 h-10 flex items-center justify-center rounded-full hover:bg-surface-container transition-colors cursor-pointer">
+                <span className="material-symbols-outlined text-on-surface-variant">close</span>
               </button>
             </div>
-
-            <div className="px-6 py-6 space-y-4">
+            
+            <div className="p-8">
               {!complaintSent ? (
-                <>
+                <div className="space-y-6">
                   <div>
-                    <label className="text-xs font-bold text-on-surface-variant uppercase tracking-wider block mb-2">Date</label>
-                    <input
-                      type="text"
-                      readOnly
-                      value={new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })}
-                      className="w-full bg-surface-container-lowest border border-outline-variant/50 rounded-xl px-4 py-2.5 text-on-surface-variant font-medium text-sm outline-none"
-                    />
-                  </div>
-                  <div>
-                    <label className="text-xs font-bold text-on-surface-variant uppercase tracking-wider block mb-2">Describe your complaint</label>
-                    <textarea
-                      rows={5}
+                    <label className="text-xs font-black text-on-surface-variant uppercase tracking-widest block mb-2 px-1">Problem Description</label>
+                    <textarea 
                       value={complaint}
-                      onChange={e => setComplaint(e.target.value)}
-                      placeholder="Please describe the issue with your order or the platform..."
-                      className="w-full bg-surface-container-lowest border border-outline-variant/50 rounded-xl px-4 py-3 text-on-surface focus:border-primary focus:ring-1 focus:ring-primary outline-none transition-all font-medium resize-none text-sm"
+                      onChange={(e) => setComplaint(e.target.value)}
+                      placeholder="Describe the issue you encountered in detail..."
+                      className="w-full rounded-2xl border border-outline-variant/50 bg-surface-container-lowest p-5 min-h-[180px] outline-none focus:border-red-500 focus:ring-4 focus:ring-red-500/10 transition-all font-medium text-sm leading-relaxed"
                     />
                   </div>
-                  <div className="flex gap-3 justify-end pt-2">
-                    <button onClick={() => setShowComplaintModal(false)} className="px-5 py-2.5 rounded-xl border border-outline-variant/50 text-on-surface-variant font-bold text-sm hover:bg-surface-container-high transition-colors">
+                  <div className="flex justify-end gap-3 pt-2">
+                    <button 
+                      onClick={() => setShowComplaintModal(false)} 
+                      className="px-6 py-3 font-black text-on-surface-variant hover:text-on-surface transition-colors cursor-pointer"
+                    >
                       Cancel
                     </button>
-                    <button
-                      onClick={handleSendComplaint}
+                    <button 
+                      onClick={handleSendComplaint} 
                       disabled={!complaint.trim()}
-                      className="px-5 py-2.5 rounded-xl bg-red-500 text-white font-bold text-sm hover:bg-red-600 transition-colors disabled:opacity-50 flex items-center gap-2"
+                      className="px-10 py-3 bg-red-600 text-white font-black rounded-xl cursor-pointer shadow-lg shadow-red-600/20 hover:bg-red-700 hover:scale-105 active:scale-95 transition-all disabled:opacity-50 disabled:scale-100 disabled:shadow-none"
                     >
-                      <span className="material-symbols-outlined text-sm">send</span>
-                      Send Complaint
+                      Send Report
                     </button>
                   </div>
-                </>
+                </div>
               ) : (
-                <div className="flex flex-col items-center gap-3 py-6 text-center">
-                  <span className="material-symbols-outlined text-5xl text-green-500" style={{ fontVariationSettings: "'FILL' 1" }}>check_circle</span>
-                  <p className="font-bold text-on-surface text-lg">Complaint Sent!</p>
-                  <p className="text-on-surface-variant text-sm">Our team will review your complaint shortly.</p>
+                <div className="flex flex-col items-center gap-4 py-10 text-center animate-in zoom-in-95 duration-500">
+                  <div className="w-20 h-20 bg-green-100 text-green-600 rounded-full flex items-center justify-center mb-2">
+                    <span className="material-symbols-outlined text-5xl" style={{ fontVariationSettings: "'FILL' 1" }}>check_circle</span>
+                  </div>
+                  <h3 className="text-2xl font-black text-on-surface">Report Submitted!</h3>
+                  <p className="text-on-surface-variant font-medium max-w-[280px]">
+                    Your complaint has been logged. Our administration team will review it and get back to you soon.
+                  </p>
                 </div>
               )}
             </div>

@@ -1,10 +1,15 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import NotificationDropdown from './NotificationDropdown';
-import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip as RechartsTooltip, ResponsiveContainer, Legend } from 'recharts';
+import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip as RechartsTooltip, ResponsiveContainer, Legend, Cell } from 'recharts';
 import { getTransporterStats, getTransporterMissions, getName, clearAuth, getFarmerProfile } from '../services/api';
 
 const BASE_URL = 'http://127.0.0.1:8000';
+
+const COLORS = [
+  '#2563eb', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6', 
+  '#ec4899', '#06b6d4', '#f97316', '#14b8a6', '#6366f1'
+];
 
 export default function TransporterDashboard() {
   const navigate = useNavigate();
@@ -201,8 +206,16 @@ export default function TransporterDashboard() {
                         <YAxis axisLine={false} tickLine={false} tick={{ fontSize: 12, fill: '#6b7280' }} dx={-10} />
                         <RechartsTooltip cursor={{ fill: 'transparent' }} contentStyle={{ borderRadius: '12px', border: 'none', boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)' }} />
                         <Legend verticalAlign="top" height={36} iconType="circle" />
-                        <Bar name="Completed" dataKey="completed" fill="#10b981" radius={[4, 4, 0, 0]} barSize={30} />
-                        <Bar name="Pending" dataKey="pending" fill="#f59e0b" radius={[4, 4, 0, 0]} barSize={30} />
+                        <Bar name="Completed" dataKey="completed" radius={[4, 4, 0, 0]} barSize={30}>
+                           {activityData.map((entry, index) => (
+                              <Cell key={`cell-completed-${index}`} fill={COLORS[index % COLORS.length]} />
+                           ))}
+                        </Bar>
+                        <Bar name="Pending" dataKey="pending" radius={[4, 4, 0, 0]} barSize={30}>
+                           {activityData.map((entry, index) => (
+                              <Cell key={`cell-pending-${index}`} fill={COLORS[(index + 4) % COLORS.length]} opacity={0.6} />
+                           ))}
+                        </Bar>
                      </BarChart>
                   </ResponsiveContainer>
                </div>

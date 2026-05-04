@@ -13,7 +13,9 @@ from rest_framework.response import Response
 
 from .models import Order, OrderItem
 from .serializers import OrderSerializer
-from products.models import Product, OfficialPrice
+from products.models import Product, OfficialPrice, PriceHistory, Category
+from django.db.models.functions import TruncMonth
+from django.db.models import Count, Avg
 
 # =========================================================
 # 1. إنشاء الطلب (المشتري) - مع تعديل خصم الكمية والتحقق
@@ -220,10 +222,72 @@ def transporter_missions_list(request):
 @permission_classes([IsAuthenticated])
 def buyer_dashboard_stats(request):
     user = request.user
-    spent = Order.objects.filter(buyer=user, is_paid=True).aggregate(Sum('total_amount'))['total_amount__sum'] or 0
+    requested_product = request.query_params.get('product')
+    
+    # 1. Basic Stats
+    total_spent = Order.objects.filter(buyer=user, is_paid=True).aggregate(Sum('total_amount'))['total_amount__sum'] or 0
+    total_orders = Order.objects.filter(buyer=user).count()
+    market_products_count = Product.objects.count()
+
+    # 2. Spending History (Last 6 Months)
+    spending_history_qs = Order.objects.filter(
+        buyer=user, 
+        is_paid=True
+    ).annotate(month=TruncMonth('created_at')).values('month').annotate(amount=Sum('total_amount')).order_by('month')
+    
+    spending_history = []
+    for entry in spending_history_qs:
+        spending_history.append({
+            "month": entry['month'].strftime('%b'),
+            "amount": float(entry['amount'])
+        })
+
+    # 3. Most Purchased Categories
+    category_qs = OrderItem.objects.filter(
+        order__buyer=user,
+        order__is_paid=True
+    ).values('product__category__name').annotate(volume=Count('id')).order_by('-volume')
+    
+    category_distribution = []
+    for entry in category_qs:
+        category_distribution.append({
+            "name": entry['product__category__name'],
+            "volume": entry['volume']
+        })
+
+    # 4. Market Products List (for dropdown)
+    market_products = OfficialPrice.objects.values_list('product_name', flat=True).distinct()
+
+    # 5. Market Price Trends
+    if requested_product:
+        product_name = requested_product
+    else:
+        # Default to top purchased product
+        top_product = OrderItem.objects.filter(order__buyer=user).values('product__name').annotate(count=Count('id')).order_by('-count').first()
+        product_name = top_product['product__name'] if top_product else 'Tomatoes'
+    
+    price_history_qs = PriceHistory.objects.filter(
+        official_price__product_name__icontains=product_name
+    ).order_by('changed_at')[:10]
+    
+    price_trend = []
+    for entry in price_history_qs:
+        price_trend.append({
+            "label": entry.changed_at.strftime('%d %b'),
+            "price": float(entry.price)
+        })
+
     return Response({
-        "total_orders": Order.objects.filter(buyer=user).count(), 
-        "total_spent": float(spent)
+        "total_orders": total_orders,
+        "total_spent": float(total_spent),
+        "market_products_count": market_products_count,
+        "spending_history": spending_history,
+        "category_distribution": category_distribution,
+        "market_products": list(market_products),
+        "price_trend": {
+            "product_name": product_name,
+            "data": price_trend
+        }
     })
 
 @api_view(['POST'])
