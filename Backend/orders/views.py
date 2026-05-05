@@ -17,45 +17,31 @@ from products.models import Product, OfficialPrice, PriceHistory, Category
 from django.db.models.functions import TruncMonth
 from django.db.models import Count, Avg
 
-# =========================================================
-# 1. إنشاء الطلب (المشتري) - مع تعديل خصم الكمية والتحقق
-# =========================================================
-@api_view(['POST'])
-@permission_classes([IsAuthenticated])
-@transaction.atomic 
-def place_order(request):
-    data = request.data
-    buyer = request.user
-    
-    product_id = data.get('product_id')
-    quantity = int(data.get('quantity', 1))
-    address = data.get('address')
-    phone = data.get('phone')
-
-    if not address or not phone:
-        return Response({"error": "Address and phone are required"}, status=400)
-
+@transaction.atomic
+def create_order_and_checkout(buyer, product_id, quantity, address, phone):
+    """
+    Core logic to create an order and generate a Chargily checkout URL.
+    Returns a dictionary with result data or raises an exception.
+    """
     # 1. التحقق من وجود المنتج والكمية الكافية
     product = get_object_or_404(Product, id=product_id)
     
-    # التحقق: إذا كانت الكمية المطلوبة أكبر من المتوفرة
     if product.quantity < quantity:
-        return Response({
-            "error": f"الكمية المطلوبة غير متوفرة. المتبقي في المخزن: {product.quantity} فقط."
-        }, status=400)
+        raise ValueError(f"الكمية المطلوبة غير متوفرة. المتبقي في المخزن: {product.quantity} فقط.")
 
     farmer_user = product.farmer 
     
+    # Get price from official prices
     price_entry = OfficialPrice.objects.filter(product_name=product.name).first()
     if not price_entry:
-        return Response({"error": f"Price for {product.name} not found"}, status=400)
+        raise ValueError(f"Official price for {product.name} not found in system.")
     
     total_price = int(price_entry.price * quantity)
 
     try:
         farm_loc = farmer_user.farmer.farm_location
     except:
-        farm_loc = "Site Web"
+        farm_loc = "Marketplace"
 
     # 2. إنشاء الطلب
     order = Order.objects.create(
@@ -87,10 +73,14 @@ def place_order(request):
         "Authorization": f"Bearer {settings.CHARGILY_SECRET_KEY}",
         "Content-Type": "application/json",
     }
+    
+    # Redirect to Homepage after payment as requested
+    success_url = "http://localhost:5173/" 
+    
     payload = {
         "amount": total_price,
         "currency": "dzd",
-        "success_url": "http://localhost:3000/buyer/orders/success", 
+        "success_url": success_url, 
         "metadata": {"order_id": str(order.id)}
     }
     
@@ -100,20 +90,45 @@ def place_order(request):
             res_data = resp.json()
             order.chargily_invoice_id = res_data.get('id')
             order.save()
-            return Response({
+            return {
                 "checkout_url": res_data.get('checkout_url'), 
                 "order_id": order.id,
-                "message": "Order created and PAID successfully. Stock updated.",
+                "message": "Order created and payment link generated.",
                 "remaining_quantity": product.quantity
-            }, status=201)
-    except:
-        pass
+            }
+    except Exception as e:
+        print(f"Chargily API Error: {e}")
 
-    return Response({
-        "message": "Order created as PAID locally. Stock updated.", 
+    return {
         "order_id": order.id,
+        "message": "Order created locally, but payment link generation failed.",
         "remaining_quantity": product.quantity
-    }, status=201)
+    }
+
+# =========================================================
+# 1. إنشاء الطلب (المشتري) - الواجهة المستخدمة من طرف المتجر
+# =========================================================
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+def place_order(request):
+    data = request.data
+    buyer = request.user
+    
+    product_id = data.get('product_id')
+    quantity = int(data.get('quantity', 1))
+    address = data.get('address')
+    phone = data.get('phone')
+
+    if not address or not phone:
+        return Response({"error": "Address and phone are required"}, status=400)
+
+    try:
+        result = create_order_and_checkout(buyer, product_id, quantity, address, phone)
+        return Response(result, status=201)
+    except ValueError as e:
+        return Response({"error": str(e)}, status=400)
+    except Exception as e:
+        return Response({"error": "An unexpected error occurred during order creation."}, status=500)
 
 
 # =========================================================

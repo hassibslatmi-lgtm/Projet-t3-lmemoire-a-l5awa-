@@ -54,9 +54,19 @@ const ChatWidget = ({ role = "BUYER" }) => {
 
     try {
       const token = localStorage.getItem('agrigov_token');
+      
+      // Prepare history (last 5 messages) for AI context
+      const history = messages.slice(-5).map(m => ({
+        role: m.sender === 'user' ? 'user' : 'assistant',
+        content: m.text
+      }));
+
       const response = await axios.post(
         'http://127.0.0.1:8000/api/chat/',
-        { message: userMsg.text },
+        { 
+          message: userMsg.text,
+          history: history
+        },
         {
           headers: {
             Authorization: `Token ${token}`,
@@ -69,8 +79,16 @@ const ChatWidget = ({ role = "BUYER" }) => {
         id: Date.now() + 1,
         sender: 'bot',
         text: response.data.response,
+        checkout_url: response.data.checkout_url,
       };
       setMessages((prev) => [...prev, botMsg]);
+
+      // If a checkout URL is provided, redirect instantly after a small delay
+      if (response.data.checkout_url) {
+        setTimeout(() => {
+          window.location.href = response.data.checkout_url;
+        }, 2000);
+      }
     } catch (error) {
       console.error('Chat error:', error);
       const errorMsg = {
@@ -131,6 +149,20 @@ const ChatWidget = ({ role = "BUYER" }) => {
                       : 'bg-white text-gray-800 border border-gray-100 rounded-tl-sm'
                   }`}>
                     <p className="whitespace-pre-wrap leading-relaxed">{msg.text}</p>
+                    
+                    {msg.checkout_url && (
+                      <div className="mt-3">
+                        <a 
+                          href={msg.checkout_url}
+                          className="inline-flex items-center justify-center w-full px-4 py-2 bg-green-600 text-white font-bold rounded-lg hover:bg-green-700 transition-colors gap-2"
+                        >
+                          💳 Pay Now (Chargily)
+                        </a>
+                        <p className="text-[10px] text-gray-400 mt-1 text-center italic">
+                          Redirecting you to payment page in 2 seconds...
+                        </p>
+                      </div>
+                    )}
                   </div>
                 </div>
               </div>

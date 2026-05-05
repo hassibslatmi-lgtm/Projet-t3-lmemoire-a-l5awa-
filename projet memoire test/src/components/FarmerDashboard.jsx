@@ -1687,6 +1687,8 @@ export default function FarmerDashboard() {
            </div>
         </div>
       )}
+      {/* AgriBot Chat Widget */}
+      <ChatWidget role="FARMER" />
     </div>
   );
 }

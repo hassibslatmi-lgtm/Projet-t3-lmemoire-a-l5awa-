@@ -1,6 +1,7 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import NotificationDropdown from './NotificationDropdown';
+import ChatWidget from './ChatWidget';
 import { 
   clearAuth, 
   getFarmerProducts, 

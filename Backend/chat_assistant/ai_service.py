@@ -18,8 +18,8 @@ def get_weather(location="Algiers"):
     except Exception:
         return "Weather data currently unavailable."
 
-def query_agribot_ai(system_prompt, context_data, user_message):
-    """Queries the AI using an OpenAI-compatible REST API format."""
+def query_agribot_ai(system_prompt, context_data, user_message, history=None):
+    """Queries the AI using an OpenAI-compatible REST API format with history support."""
     
     # Combine system prompt with real-time RAG context
     full_system_prompt = f"{system_prompt}\n\n### CURRENT REAL-TIME DATABASE CONTEXT ###\n{context_data}"
@@ -30,13 +30,19 @@ def query_agribot_ai(system_prompt, context_data, user_message):
         "HTTP-Referer": "http://localhost:8000",
         "X-Title": "AgriGov"
     }
+
+    # Build messages array with history
+    api_messages = [{"role": "system", "content": full_system_prompt}]
+    
+    if history:
+        # history should be a list of {"role": "user/assistant", "content": "..."}
+        api_messages.extend(history)
+    
+    api_messages.append({"role": "user", "content": user_message})
     
     payload = {
-        "model": "openai/gpt-oss-120b:free", # The model requested by the user
-        "messages": [
-            {"role": "system", "content": full_system_prompt},
-            {"role": "user", "content": user_message}
-        ],
+        "model": "openai/gpt-oss-120b:free",
+        "messages": api_messages,
         "temperature": 0.7,
         "max_tokens": 500
     }
