@@ -110,6 +110,11 @@ export default function TransporterRequests() {
               <span className="material-symbols-outlined">local_shipping</span>
               <span>My Missions</span>
             </div>
+            <div className="flex items-center gap-3 px-4 py-3 rounded-lg text-on-surface-variant hover:bg-surface-container-high transition-colors cursor-pointer font-medium"
+                 onClick={() => navigate('/transporter/orders')}>
+              <span className="material-symbols-outlined">list_alt</span>
+              <span>Orders</span>
+            </div>
           </nav>
 
           <div className="p-4 border-t border-outline-variant/30">

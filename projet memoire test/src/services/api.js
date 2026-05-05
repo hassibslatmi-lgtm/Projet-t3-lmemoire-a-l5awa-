@@ -240,4 +240,19 @@ export const updateBuyerStock = (id, stockData) =>
   });
 
 export const deleteBuyerStock = (id) => 
-  request(`/api/finance/stock/${id}/`, { method: 'DELETE' });
+  request(`/api/finance/stock/${id}/`, { method: 'DELETE' });
+
+// ── Complaints & Support (New) ────────────────────────────────────────────────
+export const getComplaints = () => request('/api/complaints/');
+
+export const createComplaint = (complaintData) =>
+  request('/api/complaints/create/', {
+    method: 'POST',
+    body: JSON.stringify(complaintData),
+  });
+
+export const resolveComplaint = (id, resolutionData) =>
+  request(`/api/complaints/${id}/resolve/`, {
+    method: 'PATCH',
+    body: JSON.stringify(resolutionData),
+  });

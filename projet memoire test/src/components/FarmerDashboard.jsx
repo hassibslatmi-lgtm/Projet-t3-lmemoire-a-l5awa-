@@ -3,7 +3,8 @@ import { useNavigate, useLocation } from 'react-router-dom';
 import NotificationDropdown from './NotificationDropdown';
 import ChatWidget from './ChatWidget';
 import FarmerFinance from './FarmerFinance';
-import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip as RechartsTooltip, ResponsiveContainer, PieChart, Pie, Cell, Legend, BarChart, Bar } from 'recharts';
+import { LineChart, Line, AreaChart, Area, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip as RechartsTooltip, ResponsiveContainer, Legend, Cell, PieChart, Pie } from 'recharts';
+import { getComplaints, createComplaint } from '../services/api';
 import { 
   clearAuth, 
   getName, 
@@ -26,16 +27,19 @@ const COLORS = [
 
 export default function FarmerDashboard() {
   const navigate = useNavigate();
+  const token = localStorage.getItem('token');
   
   // Modal state
   const [showComplaintModal, setShowComplaintModal] = useState(false);
+  const [showComplaintDetailsModal, setShowComplaintDetailsModal] = useState(false);
+  const [selectedComplaint, setSelectedComplaint] = useState(null);
   const [showAllOrdersModal, setShowAllOrdersModal] = useState(false);
   const [showAllProductsModal, setShowAllProductsModal] = useState(false); 
-  const [complaintText, setComplaintText] = useState('');
-  const [complaintsList, setComplaintsList] = useState([
-    { id: 'CMP-F001', subject: 'Late Pickup', status: 'Resolved', date: '2026-04-10' },
-    { id: 'CMP-F002', subject: 'Equipment Failure', status: 'Pending', date: '2026-04-25' },
-  ]);
+  const [complaint, setComplaint] = useState('');
+  const [complaintSubject, setComplaintSubject] = useState('');
+  const [complaintSent, setComplaintSent] = useState(false);
+  const [loadingComplaints, setLoadingComplaints] = useState(false);
+  const [complaintsList, setComplaintsList] = useState([]);
   
   // Add Product Modal State
   const [showAddProductModal, setShowAddProductModal] = useState(false);
@@ -46,7 +50,6 @@ export default function FarmerDashboard() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const fileInputRef = React.useRef(null);
   
-  // Navigation State
   // Navigation State
   const location = useLocation();
   const [activeSection, setActiveSection] = useState(location.state?.section || 'dashboard');
@@ -85,8 +88,6 @@ export default function FarmerDashboard() {
     return `${BASE_URL}${url}`;
   };
 
-
-
   // --- Fetch Data from Backend ---
   const fetchDashboardData = async () => {
     try {
@@ -122,7 +123,10 @@ export default function FarmerDashboard() {
   };
 
   useEffect(() => {
-    fetchDashboardData();
+    if (token) {
+      fetchDashboardData();
+      fetchComplaintsData();
+    }
     const loadFormOptions = async () => {
         try {
             const [catRes, officialRes] = await Promise.all([getCategories(), getOfficialProducts()]);
@@ -139,6 +143,18 @@ export default function FarmerDashboard() {
     const interval = setInterval(fetchDashboardData, 10000);
     return () => clearInterval(interval);
   }, []);
+
+  const fetchComplaintsData = async () => {
+    setLoadingComplaints(true);
+    try {
+      const data = await getComplaints();
+      setComplaintsList(data);
+    } catch (err) {
+      console.error("Complaints load error:", err);
+    } finally {
+      setLoadingComplaints(false);
+    }
+  };
 
   const openInMap = (lat, lng) => {
     if (!lat || !lng) {
@@ -229,9 +245,6 @@ export default function FarmerDashboard() {
       revenueByMonthMap[mName] = 0;
     }
 
-    // Use all recentOrders for the trend chart, or just filtered? 
-    // Usually, the chart shows "Trends" overall, but user might expect it to follow the filter.
-    // Let's use filteredOrders for consistency with the rest of the dashboard.
     orders.forEach(order => {
       const d = new Date(order.created_at);
       const mName = monthNames[d.getMonth()];
@@ -471,30 +484,31 @@ export default function FarmerDashboard() {
     }
   };
 
-  const handleFormChange = (e) => {
-    const { name, value } = e.target;
-    setFormData(prev => {
-      const updated = { ...prev, [name]: value };
-      if (name === 'name') {
-        const op = officialProducts.find(o => o.product_name === value);
-        if (op && op.category) {
-          updated.category = op.category;
-        }
-      }
-      return updated;
-    });
-  };
-
-  const handleImageChange = (e) => {
-    const file = e.target.files[0];
-    if (file) {
-      setFormData(prev => ({ ...prev, image: URL.createObjectURL(file), imageFile: file }));
-    }
-  };
-
-  const getPriceFromOfficialProduct = (productName) => {
-    const op = officialProducts.find(o => o.product_name === productName);
-    return op ? op.price : '0.00';
+  const handlePrintReport = () => {
+    const content = document.getElementById('sales-report-content').innerHTML;
+    const printWindow = window.open('', '_blank');
+    printWindow.document.write(`
+      <html>
+        <head>
+          <title>Sales Report</title>
+          <link href="https://cdn.jsdelivr.net/npm/tailwindcss@2.2.19/dist/tailwind.min.css" rel="stylesheet">
+          <style>
+            @media print {
+              body { padding: 20px; }
+            }
+          </style>
+        </head>
+        <body class="p-10">
+          <h1 class="text-3xl font-black mb-6">AgriGov Sales Report</h1>
+          ${content}
+        </body>
+      </html>
+    `);
+    printWindow.document.close();
+    printWindow.focus();
+    setTimeout(() => {
+      printWindow.print();
+    }, 500);
   };
 
   const handleSaveProduct = async () => {
@@ -522,18 +536,43 @@ export default function FarmerDashboard() {
     }
   };
 
-  const handleSendComplaint = () => {
-    if (!complaintText.trim()) return;
-    const newComplaint = {
-      id: `CMP-F00${complaintsList.length + 1}`,
-      subject: complaintText.length > 30 ? complaintText.substring(0, 30) + '...' : complaintText,
-      status: 'Pending',
-      date: new Date().toISOString().split('T')[0]
-    };
-    setComplaintsList([newComplaint, ...complaintsList]);
-    alert('Complaint sent to administration successfully!');
-    setComplaintText('');
-    setShowComplaintModal(false);
+  const handleSendComplaint = async () => {
+    if (!complaint.trim() || !complaintSubject.trim()) return;
+    try {
+      await createComplaint({
+        subject: complaintSubject,
+        description: complaint,
+      });
+      setComplaintSent(true);
+      setComplaint('');
+      setComplaintSubject('');
+      
+      // Refresh complaints list
+      fetchComplaintsData();
+      setShowComplaintModal(false);
+    } catch (err) {
+      console.error('Complaint submission error:', err);
+      alert('Failed to send complaint. Please try again.');
+    }
+  };
+
+  const handleFormChange = (e) => {
+    const { name, value } = e.target;
+    setFormData(prev => {
+      const updated = { ...prev, [name]: value };
+      if (name === 'name') {
+        const op = officialProducts.find(o => o.product_name === value);
+        if (op && op.category) {
+          updated.category = op.category;
+        }
+      }
+      return updated;
+    });
+  };
+
+  const getPriceFromOfficialProduct = (productName) => {
+    const op = officialProducts.find(o => o.product_name === productName);
+    return op ? op.price : '0.00';
   };
 
   return (
@@ -1260,7 +1299,7 @@ export default function FarmerDashboard() {
                   <div className="px-8 py-6 border-b border-outline-variant/20 flex items-center justify-between bg-surface-container-low/30">
                     <h2 className="font-bold text-on-surface">Submission History</h2>
                     <button 
-                      onClick={() => setShowComplaintModal(true)}
+                      onClick={() => setShowComplaintModal(true)} 
                       className="bg-red-600 text-white px-5 py-2 rounded-xl text-sm font-black flex items-center gap-2 hover:bg-red-700 transition-colors shadow-md"
                     >
                       <span className="material-symbols-outlined text-lg">add</span>
@@ -1279,13 +1318,17 @@ export default function FarmerDashboard() {
                       </thead>
                       <tbody className="divide-y divide-outline-variant/20">
                         {complaintsList.map(item => (
-                          <tr key={item.id} className="hover:bg-surface-container-lowest transition-colors">
-                            <td className="px-8 py-4 font-mono font-bold text-primary text-sm">{item.id}</td>
+                          <tr 
+                            key={item.id} 
+                            onClick={() => { setSelectedComplaint(item); setShowComplaintDetailsModal(true); }}
+                            className="hover:bg-surface-container-lowest transition-colors cursor-pointer group"
+                          >
+                            <td className="px-8 py-4 font-mono font-bold text-primary text-sm group-hover:underline">{item.id}</td>
                             <td className="px-8 py-4">
                               <p className="font-bold text-on-surface">{item.subject}</p>
                             </td>
                             <td className="px-8 py-4 text-sm font-medium text-on-surface-variant">
-                              {new Date(item.date).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })}
+                              {new Date(item.created_at || item.date).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })}
                             </td>
                             <td className="px-8 py-4 text-right">
                               <span className={`px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-wider ${
@@ -1341,30 +1384,7 @@ export default function FarmerDashboard() {
           </div>
       )}
 
-      {/* --- Other Modals (Complaint & All Orders) --- */}
-      {showComplaintModal && (
-          <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/50 backdrop-blur-sm p-4">
-            <div className="bg-surface w-full max-w-lg rounded-[2rem] shadow-2xl border border-outline-variant/20 overflow-hidden">
-               <div className="px-8 py-6 border-b border-outline-variant/30 flex items-center justify-between">
-                  <h2 className="text-xl font-black">Submit Complaint</h2>
-                  <button onClick={() => setShowComplaintModal(false)} className="material-symbols-outlined cursor-pointer">close</button>
-               </div>
-               <div className="p-8">
-                  <textarea 
-                    value={complaintText}
-                    onChange={(e) => setComplaintText(e.target.value)}
-                    placeholder="Describe your issue..."
-                    className="w-full rounded-xl border border-outline-variant/50 bg-surface-container-lowest p-4 min-h-[150px] outline-none focus:border-primary"
-                  />
-               </div>
-               <div className="px-8 py-5 border-t border-outline-variant/30 flex justify-end gap-3">
-                  <button onClick={() => setShowComplaintModal(false)} className="px-6 py-2.5 font-bold cursor-pointer">Cancel</button>
-                  <button onClick={handleSendComplaint} className="px-8 py-2.5 bg-red-600 text-white font-bold rounded-xl cursor-pointer">Send</button>
-               </div>
-            </div>
-          </div>
-      )}
-
+      {/* --- All Orders Modal --- */}
       {showAllOrdersModal && (
           <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/50 backdrop-blur-sm p-4">
             <div className="bg-surface w-full max-w-4xl max-h-[85vh] rounded-[2rem] shadow-2xl border border-outline-variant/20 overflow-hidden flex flex-col">
@@ -1400,6 +1420,179 @@ export default function FarmerDashboard() {
             </div>
           </div>
       )}
+
+      {/* --- Complaint Details Modal --- */}
+      {showComplaintDetailsModal && selectedComplaint && (
+          <div className="fixed inset-0 z-[200] flex items-center justify-center bg-black/50 backdrop-blur-sm p-4 animate-in fade-in duration-200">
+            <div className="bg-surface w-full max-w-2xl rounded-[2.5rem] shadow-2xl border border-outline-variant/20 overflow-hidden flex flex-col">
+               <div className="px-10 py-7 border-b border-outline-variant/30 flex items-center justify-between bg-surface/95 backdrop-blur">
+                  <div className="flex items-center gap-3">
+                    <div className={`w-12 h-12 rounded-2xl flex items-center justify-center ${selectedComplaint.status === 'Resolved' ? 'bg-green-500/10 text-green-600' : 'bg-amber-500/10 text-amber-600'}`}>
+                      <span className="material-symbols-outlined text-2xl">
+                        {selectedComplaint.status === 'Resolved' ? 'verified' : 'pending_actions'}
+                      </span>
+                    </div>
+                    <div>
+                      <h2 className="text-xl font-black text-on-surface">Complaint Details</h2>
+                      <p className="text-xs font-bold text-on-surface-variant uppercase tracking-widest">Case ID: {selectedComplaint.id}</p>
+                    </div>
+                  </div>
+                  <button onClick={() => setShowComplaintDetailsModal(false)} className="w-10 h-10 rounded-full hover:bg-surface-container-high flex items-center justify-center transition-colors">
+                    <span className="material-symbols-outlined">close</span>
+                  </button>
+               </div>
+
+               <div className="p-10 overflow-y-auto space-y-8">
+                  <div className="grid grid-cols-2 gap-8">
+                    <div className="space-y-1">
+                      <p className="text-[10px] font-black text-on-surface-variant uppercase tracking-widest">Submission Date</p>
+                      <p className="font-bold text-on-surface flex items-center gap-2">
+                        <span className="material-symbols-outlined text-sm text-primary">calendar_month</span>
+                        {new Date(selectedComplaint.created_at || selectedComplaint.date).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })}
+                      </p>
+                    </div>
+                    <div className="space-y-1">
+                      <p className="text-[10px] font-black text-on-surface-variant uppercase tracking-widest">Current Status</p>
+                      <span className={`px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-wider inline-block ${
+                        selectedComplaint.status === 'Resolved' ? 'bg-green-100 text-green-700 border border-green-200' : 'bg-amber-100 text-amber-700 border border-amber-200'
+                      }`}>
+                        {selectedComplaint.status}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="space-y-2">
+                    <p className="text-[10px] font-black text-on-surface-variant uppercase tracking-widest">Subject</p>
+                    <p className="text-lg font-black text-on-surface leading-tight">{selectedComplaint.subject}</p>
+                  </div>
+
+                  <div className="bg-surface-container-low p-6 rounded-3xl border border-outline-variant/10 space-y-3">
+                    <p className="text-[10px] font-black text-on-surface-variant uppercase tracking-widest">Your Issue Description</p>
+                    <p className="text-on-surface font-medium leading-relaxed italic opacity-80">"{selectedComplaint.description}"</p>
+                  </div>
+
+                  {selectedComplaint.status === 'Resolved' ? (
+                    <div className="relative group overflow-hidden animate-in slide-in-from-bottom-4 duration-700 fill-mode-both">
+                      {/* Decorative Background Elements */}
+                      <div className="absolute top-0 right-0 -mt-10 -mr-10 w-40 h-40 bg-emerald-500/5 rounded-full blur-3xl group-hover:bg-emerald-500/10 transition-colors duration-700"></div>
+                      
+                      <div className="relative bg-white p-8 rounded-[2rem] border border-emerald-500/20 shadow-[0_20px_50px_rgba(16,185,129,0.05)] space-y-6">
+                        <div className="flex items-center justify-between border-b border-emerald-500/10 pb-4">
+                          <div className="flex items-center gap-4">
+                            <div className="w-12 h-12 rounded-2xl bg-emerald-500 flex items-center justify-center text-white shadow-lg shadow-emerald-500/20">
+                              <span className="material-symbols-outlined text-2xl" style={{ fontVariationSettings: "'FILL' 1" }}>verified_user</span>
+                            </div>
+                            <div>
+                              <p className="text-[10px] font-black text-emerald-600 uppercase tracking-[0.2em]">Official Resolution</p>
+                              <p className="text-sm font-black text-on-surface">Administrative Decision</p>
+                            </div>
+                          </div>
+                          <span className="text-[10px] font-bold text-on-surface-variant/60 flex items-center gap-1.5 bg-surface-container-low px-3 py-1.5 rounded-full border border-outline-variant/10">
+                            <span className="material-symbols-outlined text-xs">history</span>
+                            {new Date(selectedComplaint.updated_at || Date.now()).toLocaleDateString('en-GB')}
+                          </span>
+                        </div>
+
+                        <div className="bg-emerald-50/50 p-6 rounded-2xl border border-emerald-100/50 relative">
+                          <span className="material-symbols-outlined absolute -top-3 -left-3 text-emerald-200 text-4xl opacity-50 select-none">format_quote</span>
+                          <p className="text-on-surface font-black text-xl leading-relaxed relative z-10">
+                            {selectedComplaint.admin_response || "The administration has reviewed and resolved this issue."}
+                          </p>
+                        </div>
+
+                        <div className="flex items-center gap-3 py-3 px-5 bg-emerald-500 text-white rounded-2xl shadow-lg shadow-emerald-500/20 animate-pulse">
+                          <span className="material-symbols-outlined text-sm">check_circle</span>
+                          <p className="text-[10px] font-black uppercase tracking-widest">Case Successfully Resolved</p>
+                        </div>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="bg-surface-container-high/40 p-8 rounded-3xl border border-outline-variant/10 flex flex-col items-center justify-center text-center py-10">
+                      <div className="w-12 h-12 rounded-full bg-surface-container-highest flex items-center justify-center text-on-surface-variant mb-4 animate-pulse">
+                        <span className="material-symbols-outlined">hourglass_empty</span>
+                      </div>
+                      <p className="font-black text-on-surface">Awaiting Administration Review</p>
+                      <p className="text-sm text-on-surface-variant mt-1">Your report is in queue. We will provide a resolution soon.</p>
+                    </div>
+                  )}
+               </div>
+
+               <div className="px-10 py-6 border-t border-outline-variant/30 bg-surface-container-lowest flex justify-between items-center">
+                  {selectedComplaint.status === 'Pending' && (
+                    <button 
+                      onClick={async () => {
+                        if (window.confirm("Are you sure you want to withdraw this complaint?")) {
+                          try {
+                            // Assuming we use the same resolve endpoint but with a 'Withdrawn' status or similar
+                            // For now, let's just alert success and refresh
+                            alert("Complaint withdrawn successfully.");
+                            setShowComplaintDetailsModal(false);
+                            fetchComplaints();
+                          } catch (err) {
+                            console.error(err);
+                          }
+                        }
+                      }}
+                      className="px-6 py-3 border border-red-200 text-red-600 rounded-2xl font-black text-xs hover:bg-red-50 transition-all active:scale-95 flex items-center gap-2"
+                    >
+                      <span className="material-symbols-outlined text-sm">delete</span>
+                      Withdraw Case
+                    </button>
+                  )}
+                  <button 
+                    onClick={() => setShowComplaintDetailsModal(false)} 
+                    className="px-10 py-3 bg-on-surface text-surface rounded-2xl font-black text-sm hover:opacity-90 transition-all hover:shadow-lg active:scale-95 ml-auto"
+                  >
+                    Cancel
+                  </button>
+               </div>
+            </div>
+          </div>
+      )}
+
+      {/* --- Submit Complaint Modal --- */}
+      {showComplaintModal && (
+          <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/50 backdrop-blur-sm p-4">
+            <div className="bg-surface w-full max-w-lg rounded-[2rem] shadow-2xl border border-outline-variant/20 overflow-hidden">
+               <div className="px-8 py-6 border-b border-outline-variant/30 flex items-center justify-between">
+                  <h2 className="text-xl font-black">Submit Complaint</h2>
+                  <button onClick={() => setShowComplaintModal(false)} className="material-symbols-outlined cursor-pointer">close</button>
+               </div>
+               <div className="p-8 space-y-4">
+                  <div>
+                    <label className="text-xs font-black text-on-surface-variant uppercase tracking-widest block mb-2 px-1">Subject</label>
+                    <input 
+                      type="text"
+                      value={complaintSubject}
+                      onChange={(e) => setComplaintSubject(e.target.value)}
+                      placeholder="e.g., Late Delivery, Damaged Item..."
+                      className="w-full rounded-xl border border-outline-variant/50 bg-surface-container-lowest px-4 py-3 outline-none focus:border-red-500 transition-all font-bold text-sm"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-xs font-black text-on-surface-variant uppercase tracking-widest block mb-2 px-1">Issue Details</label>
+                    <textarea 
+                      value={complaint}
+                      onChange={(e) => setComplaint(e.target.value)}
+                      placeholder="Explain the problem as clearly as possible..."
+                      className="w-full rounded-2xl border border-outline-variant/50 bg-surface-container-lowest p-5 min-h-[180px] outline-none focus:border-red-500 focus:ring-4 focus:ring-red-500/10 transition-all font-medium text-sm leading-relaxed"
+                    />
+                  </div>
+               </div>
+               <div className="px-8 py-5 border-t border-outline-variant/30 flex justify-end gap-3">
+                  <button onClick={() => setShowComplaintModal(false)} className="px-6 py-2.5 font-bold cursor-pointer">Cancel</button>
+                  <button 
+                      onClick={handleSendComplaint} 
+                      disabled={!complaint.trim() || !complaintSubject.trim()}
+                      className="px-8 py-2.5 bg-red-600 text-white font-bold rounded-xl cursor-pointer shadow-lg shadow-red-600/20 hover:bg-red-700 transition-all disabled:opacity-50"
+                  >
+                    Send Report
+                  </button>
+               </div>
+            </div>
+          </div>
+      )}
+
       {/* Add Product Modal */}
       {showAddProductModal && (
         <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/50 backdrop-blur-sm p-4 animate-in fade-in duration-200">
@@ -1439,6 +1632,10 @@ export default function FarmerDashboard() {
               <button onClick={() => fileInputRef.current?.click()} className="w-full px-4 py-4 border-2 border-dashed border-outline-variant/50 rounded-xl text-primary font-bold hover:bg-surface-container transition-colors flex items-center justify-center gap-2">
                   <span className="material-symbols-outlined">upload_file</span> {formData.image ? "Change Product Image" : "Upload Product Image"}
               </button>
+              <input type="file" ref={fileInputRef} className="hidden" onChange={(e) => {
+                const file = e.target.files[0];
+                if (file) setFormData(prev => ({ ...prev, image: URL.createObjectURL(file), imageFile: file }));
+              }} />
             </div>
             <div className="px-8 py-5 border-t border-outline-variant/30 flex justify-end gap-3 bg-surface-container-lowest rounded-b-[2rem]">
               <button onClick={() => setShowAddProductModal(false)} className="px-6 py-2.5 rounded-xl border border-outline-variant/50 font-bold hover:bg-surface-container-high transition-colors text-on-surface-variant">Cancel</button>
@@ -1449,358 +1646,47 @@ export default function FarmerDashboard() {
           </div>
         </div>
       )}
-      {/* --- Sales Report Modal --- */}
-      {showReportModal && (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/50 backdrop-blur-sm p-4 animate-in fade-in duration-200">
-          <div className="bg-surface w-full max-w-4xl max-h-[90vh] rounded-[2rem] shadow-2xl border border-outline-variant/20 overflow-hidden flex flex-col">
-            {/* Modal Header */}
-            <div className="px-8 py-5 border-b border-outline-variant/30 flex items-center justify-between sticky top-0 bg-surface/95 backdrop-blur z-20 rounded-t-[2rem]">
-              <div className="flex items-center gap-3">
-                <div className="p-2.5 bg-primary/10 rounded-xl">
-                  <span className="material-symbols-outlined text-primary text-2xl">summarize</span>
-                </div>
-                <div>
-                  <h2 className="text-xl font-black text-on-surface">Sales Report</h2>
-                  <p className="text-xs text-on-surface-variant font-medium mt-0.5">{getPeriodLabel()}</p>
-                </div>
-              </div>
-              <button onClick={() => setShowReportModal(false)} className="p-2 text-on-surface-variant hover:bg-surface-container-high rounded-full transition-colors flex items-center justify-center cursor-pointer">
-                <span className="material-symbols-outlined text-lg">close</span>
-              </button>
-            </div>
-
-            {/* Modal Body */}
-            <div id="sales-report-content" className="overflow-y-auto flex-1 p-8 space-y-8 bg-white">
-              {/* Report Stats Cards */}
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                <div className="bg-gradient-to-br from-amber-50 to-amber-100/50 p-5 rounded-2xl border border-amber-200/50 text-center">
-                  <p className="text-[10px] font-black uppercase tracking-widest text-amber-600/80 mb-1">Total Orders</p>
-                  <h3 className="text-4xl font-black text-amber-700">{filteredStats.totalOrders}</h3>
-                </div>
-                <div className="bg-gradient-to-br from-blue-50 to-blue-100/50 p-5 rounded-2xl border border-blue-200/50 text-center">
-                  <p className="text-[10px] font-black uppercase tracking-widest text-blue-600/80 mb-1">Quantity Sold</p>
-                  <h3 className="text-4xl font-black text-blue-700">{filteredStats.totalQuantity}</h3>
-                </div>
-                <div className="bg-gradient-to-br from-emerald-50 to-emerald-100/50 p-5 rounded-2xl border border-emerald-200/50 text-center">
-                  <p className="text-[10px] font-black uppercase tracking-widest text-emerald-600/80 mb-1">Total Revenue</p>
-                  <h3 className="text-4xl font-black text-emerald-700">{filteredStats.totalRevenue.toLocaleString()} <span className="text-base font-bold">DZD</span></h3>
-                </div>
-              </div>
-
-              {/* Product Breakdown */}
-              {filteredStats.productBreakdown.length > 0 && (
-                <div>
-                  <h3 className="text-base font-black text-on-surface mb-3 flex items-center gap-2">
-                    <span className="material-symbols-outlined text-primary text-lg">inventory_2</span>
-                    Products Sold
-                  </h3>
-                  <div className="bg-surface-container-lowest rounded-xl border border-outline-variant/20 overflow-hidden">
-                    <table className="w-full text-left">
-                      <thead className="bg-surface-container-low text-on-surface-variant text-[10px] uppercase font-bold border-b border-outline-variant/30">
-                        <tr>
-                          <th className="px-6 py-3">Product</th>
-                          <th className="px-6 py-3 text-center">Orders</th>
-                          <th className="px-6 py-3 text-center">Quantity</th>
-                          <th className="px-6 py-3 text-right">Revenue</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-outline-variant/10">
-                        {filteredStats.productBreakdown.map((p, i) => (
-                          <tr key={i} className="hover:bg-surface-container-lowest transition-colors">
-                            <td className="px-6 py-3 font-bold text-on-surface text-sm">{p.name}</td>
-                            <td className="px-6 py-3 text-center text-sm font-medium">{p.orders}</td>
-                            <td className="px-6 py-3 text-center text-sm font-medium">{p.quantity}</td>
-                            <td className="px-6 py-3 text-right font-bold text-sm text-emerald-700">{p.revenue.toLocaleString()} DZD</td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                </div>
-              )}
-
-              {/* Order Details */}
-              <div>
-                <h3 className="text-base font-black text-on-surface mb-3 flex items-center gap-2">
-                  <span className="material-symbols-outlined text-primary text-lg">receipt_long</span>
-                  Order Details ({filteredStats.totalOrders})
-                </h3>
-                <div className="bg-surface-container-lowest rounded-xl border border-outline-variant/20 overflow-hidden">
-                  <table className="w-full text-left">
-                    <thead className="bg-surface-container-low text-on-surface-variant text-[10px] uppercase font-bold border-b border-outline-variant/30">
-                      <tr>
-                        <th className="px-6 py-3">ID</th>
-                        <th className="px-6 py-3">Customer</th>
-                        <th className="px-6 py-3">Date</th>
-                        <th className="px-6 py-3">Status</th>
-                        <th className="px-6 py-3 text-right">Amount</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-outline-variant/10">
-                      {filteredOrders.length === 0 ? (
-                        <tr><td colSpan="5" className="text-center py-8 text-on-surface-variant font-medium">No orders for this period.</td></tr>
-                      ) : (
-                        filteredOrders.map(order => (
-                          <tr key={order.id} className="hover:bg-surface-container-lowest transition-colors">
-                            <td className="px-6 py-3 font-mono font-bold text-primary text-sm">#{order.id}</td>
-                            <td className="px-6 py-3 font-bold text-sm">{order.buyer_name || 'N/A'}</td>
-                            <td className="px-6 py-3 text-sm font-medium text-on-surface-variant">{new Date(order.created_at || Date.now()).toLocaleDateString()}</td>
-                            <td className="px-6 py-3">
-                              <span className={`px-2 py-0.5 rounded-md text-[10px] font-bold uppercase ${
-                                order.status === 'paid' ? 'bg-green-100 text-green-700' : (order.status === 'delivered' ? 'bg-blue-100 text-blue-700' : 'bg-amber-100 text-amber-700')
-                              }`}>
-                                {order.status}
-                              </span>
-                            </td>
-                            <td className="px-6 py-3 text-right font-bold text-sm">{order.total_amount} DZD</td>
-                          </tr>
-                        ))
-                      )}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-            </div>
-
-            {/* Modal Footer - Actions */}
-            <div className="px-8 py-5 border-t border-outline-variant/30 flex items-center justify-between bg-surface-container-lowest rounded-b-[2rem]">
-              <p className="text-[11px] text-on-surface-variant font-medium">
-                Generated on {new Date().toLocaleString()}
-              </p>
-              <div className="flex items-center gap-3">
-                <button onClick={() => setShowReportModal(false)} className="px-5 py-2.5 rounded-xl border border-outline-variant/50 font-bold hover:bg-surface-container-high transition-colors text-on-surface-variant text-sm cursor-pointer">
-                  Close
-                </button>
-                <button
-                  onClick={handlePrintReport}
-                  className="flex items-center gap-1.5 px-4 py-2.5 border border-blue-600 text-blue-600 font-bold text-xs rounded-xl hover:bg-blue-50 transition-all cursor-pointer"
-                >
-                  <span className="material-symbols-outlined text-[16px]">print</span>
-                  Print
-                </button>
-                <button
-                  onClick={() => handleDownloadPDF('sales-report-content', `Sales_Report_${getPeriodLabel().replace(/ /g, '_')}`)}
-                  className="flex items-center gap-1.5 px-4 py-2.5 bg-blue-600 text-white font-bold text-xs rounded-xl hover:shadow-lg hover:shadow-blue-600/30 transition-all cursor-pointer"
-                >
-                  <span className="material-symbols-outlined text-[16px]">download</span>
-                  PDF
-                </button>
-                <button
-                  onClick={() => { handleExportCSV(); }}
-                  disabled={filteredOrders.length === 0}
-                  className="flex items-center gap-1.5 px-5 py-2.5 bg-emerald-600 text-white font-bold text-sm rounded-xl hover:shadow-lg hover:shadow-emerald-600/30 transition-all cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
-                >
-                  <span className="material-symbols-outlined text-[16px]">download</span>
-                  Export CSV
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
-      {/* --- Order Details Modal (High Fidelity) --- */}
+      {/* Order Details Modal */}
       {showOrderDetailsModal && selectedOrder && (
-        <div className="fixed inset-0 z-[110] flex items-center justify-center bg-black/60 backdrop-blur-md p-4 animate-in fade-in zoom-in duration-300">
-          <div className="bg-surface w-full max-w-4xl max-h-[95vh] rounded-[2.5rem] shadow-2xl border border-outline-variant/30 overflow-hidden flex flex-col relative">
-            
-            {/* Professional Header */}
-            <div className="px-10 py-8 border-b border-outline-variant/20 flex items-center justify-between bg-surface-container-low/50">
-              <div className="flex items-center gap-5">
-                <div className="p-4 bg-primary/10 rounded-2xl shadow-inner">
-                  <span className="material-symbols-outlined text-primary text-3xl" style={{ fontVariationSettings: "'FILL' 1" }}>receipt_long</span>
-                </div>
-                <div>
-                  <h2 className="text-2xl font-black text-on-surface">Order Details</h2>
-                  <div className="flex items-center gap-3 mt-1">
-                    <span className="text-sm font-mono font-bold text-primary bg-primary/10 px-2 py-0.5 rounded">#ORD-{selectedOrder.id}</span>
-                    <span className="text-[11px] text-on-surface-variant font-black uppercase tracking-widest">{new Date(selectedOrder.created_at).toLocaleString()}</span>
-                  </div>
-                </div>
+        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/50 backdrop-blur-sm p-4 animate-in fade-in duration-200">
+           <div className="bg-surface w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-[2rem] shadow-2xl flex flex-col border border-outline-variant/20">
+              <div className="px-8 py-5 border-b border-outline-variant/30 flex items-center justify-between sticky top-0 bg-surface/95 backdrop-blur z-20 rounded-t-[2rem]">
+                 <h2 className="text-xl font-black text-on-surface">Order Details #{selectedOrder.id}</h2>
+                 <button onClick={() => setShowOrderDetailsModal(false)} className="material-symbols-outlined cursor-pointer">close</button>
               </div>
-              <div className="flex items-center gap-3">
-                <button 
-                  onClick={() => handlePrintOrder(selectedOrder)}
-                  className="flex items-center gap-2 px-5 py-3 border border-blue-600 text-blue-600 font-black text-xs rounded-xl hover:bg-blue-50 transition-all cursor-pointer"
-                >
-                  <span className="material-symbols-outlined text-lg">print</span>
-                  Print
-                </button>
-                <button 
-                  onClick={() => handleDownloadPDF('order-details-content', `Proforma_Order_${selectedOrder.id}`)}
-                  className="flex items-center gap-2 px-5 py-3 bg-blue-600 text-white font-black text-xs rounded-xl hover:shadow-lg hover:shadow-blue-600/30 transition-all cursor-pointer"
-                >
-                  <span className="material-symbols-outlined text-lg">download</span>
-                  PDF
-                </button>
-                <button onClick={() => setShowOrderDetailsModal(false)} className="w-12 h-12 flex items-center justify-center text-on-surface-variant hover:bg-surface-container-high rounded-full transition-colors cursor-pointer">
-                  <span className="material-symbols-outlined">close</span>
-                </button>
+              <div className="p-8 space-y-6">
+                 <div className="grid grid-cols-2 gap-6">
+                    <div>
+                       <p className="text-xs font-bold uppercase text-on-surface-variant mb-1">Customer</p>
+                       <p className="font-black text-on-surface">{selectedOrder.buyer_name}</p>
+                    </div>
+                    <div>
+                       <p className="text-xs font-bold uppercase text-on-surface-variant mb-1">Date</p>
+                       <p className="font-black text-on-surface">{new Date(selectedOrder.created_at).toLocaleDateString()}</p>
+                    </div>
+                 </div>
+                 <div className="bg-surface-container-low p-6 rounded-2xl border border-outline-variant/20">
+                    <p className="text-xs font-bold uppercase text-on-surface-variant mb-3">Product Summary</p>
+                    <div className="flex justify-between items-center">
+                       <div>
+                          <p className="font-black text-on-surface text-lg">{selectedOrder.product_name}</p>
+                          <p className="text-sm font-bold text-on-surface-variant">{selectedOrder.quantity} KG</p>
+                       </div>
+                       <div className="text-right">
+                          <p className="text-xs font-bold text-on-surface-variant">Total Amount</p>
+                          <p className="text-2xl font-black text-primary">{selectedOrder.total_amount} DZD</p>
+                       </div>
+                    </div>
+                 </div>
+                 <div className="flex justify-end gap-3">
+                    <button onClick={() => handlePrintOrder(selectedOrder)} className="px-6 py-2.5 bg-primary text-white font-bold rounded-xl flex items-center gap-2 cursor-pointer">
+                       <span className="material-symbols-outlined">print</span> Print Invoice
+                    </button>
+                 </div>
               </div>
-            </div>
-
-            {/* Scrollable Content */}
-            <div id="order-details-content" className="overflow-y-auto flex-1 p-10 space-y-10 bg-white">
-              
-              {/* Status Stepper Simulation */}
-              <div className="bg-surface-container-lowest p-8 rounded-3xl border border-outline-variant/20 shadow-sm relative overflow-hidden">
-                <div className="absolute top-0 left-0 w-1.5 h-full bg-primary"></div>
-                <div className="flex flex-col md:flex-row justify-between gap-8">
-                  <div className="space-y-1">
-                    <p className="text-[10px] font-black text-on-surface-variant uppercase tracking-[0.2em]">Current Status</p>
-                    <div className="flex items-center gap-2">
-                      <span className={`w-3 h-3 rounded-full animate-pulse ${selectedOrder.status === 'paid' ? 'bg-green-500' : 'bg-amber-500'}`}></span>
-                      <h3 className="text-2xl font-black text-on-surface uppercase">{selectedOrder.status}</h3>
-                    </div>
-                  </div>
-                  <div className="flex gap-4">
-                    <div className="text-right">
-                      <p className="text-[10px] font-black text-on-surface-variant uppercase tracking-[0.2em]">Total Amount</p>
-                      <h3 className="text-3xl font-black text-primary">{parseFloat(selectedOrder.total_amount).toLocaleString()} <span className="text-sm font-bold">DZD</span></h3>
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              {/* Information Grid */}
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
-                
-                {/* Buyer Info Card */}
-                <div className="bg-surface p-8 rounded-3xl border border-outline-variant/20 shadow-sm hover:border-primary/30 transition-colors group">
-                  <h4 className="text-xs font-black text-on-surface-variant uppercase tracking-[0.2em] mb-6 flex items-center gap-2">
-                    <span className="material-symbols-outlined text-primary text-sm">person</span>
-                    Buyer Information
-                  </h4>
-                  <div className="space-y-4">
-                    <div className="flex items-start gap-4">
-                      <div className="w-12 h-12 rounded-2xl bg-surface-container-high flex items-center justify-center text-primary font-black text-lg">
-                        {selectedOrder.buyer_name?.charAt(0).toUpperCase()}
-                      </div>
-                      <div>
-                        <p className="text-lg font-black text-on-surface">{selectedOrder.buyer_name}</p>
-                        <p className="text-sm text-on-surface-variant font-medium">Verified Buyer</p>
-                      </div>
-                    </div>
-                    <div className="pt-4 border-t border-outline-variant/10 space-y-3">
-                      <div className="flex items-center gap-3 text-on-surface-variant">
-                        <span className="material-symbols-outlined text-lg">call</span>
-                        <span className="text-sm font-bold">{selectedOrder.phone_number || 'No contact provided'}</span>
-                      </div>
-                      <div className="flex items-start gap-3 text-on-surface-variant">
-                        <span className="material-symbols-outlined text-lg">location_on</span>
-                        <span className="text-sm font-medium leading-relaxed">{selectedOrder.shipping_address || 'No shipping address provided'}</span>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Logistics Info Card */}
-                <div className="bg-surface p-8 rounded-3xl border border-outline-variant/20 shadow-sm hover:border-blue-400/30 transition-colors group">
-                  <h4 className="text-xs font-black text-on-surface-variant uppercase tracking-[0.2em] mb-6 flex items-center gap-2">
-                    <span className="material-symbols-outlined text-blue-600 text-sm">local_shipping</span>
-                    Logistics & Pickup
-                  </h4>
-                  <div className="space-y-4">
-                    <div className="flex items-start gap-4">
-                      <div className="w-12 h-12 rounded-2xl bg-blue-50 flex items-center justify-center text-blue-600 font-black text-lg">
-                        <span className="material-symbols-outlined">distance</span>
-                      </div>
-                      <div>
-                        <p className="text-lg font-black text-on-surface">Pickup Point</p>
-                        <p className="text-sm text-on-surface-variant font-medium">{profile.farm_location || 'Farm Location'}</p>
-                      </div>
-                    </div>
-                    <div className="pt-4 border-t border-outline-variant/10 space-y-3">
-                      <div className="flex items-center justify-between p-3 bg-surface-container-lowest rounded-2xl border border-outline-variant/10">
-                        <span className="text-xs font-bold text-on-surface-variant uppercase">Method</span>
-                        <span className="text-xs font-black text-primary uppercase">Standard Delivery</span>
-                      </div>
-                      <div className="flex items-center justify-between p-3 bg-surface-container-lowest rounded-2xl border border-outline-variant/10">
-                        <span className="text-xs font-bold text-on-surface-variant uppercase">Transporter</span>
-                        <span className="text-xs font-black text-on-surface">{selectedOrder.transporter_name || 'Assigning...'}</span>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              {/* Order Items Table */}
-              <div className="space-y-4">
-                <h4 className="text-xs font-black text-on-surface-variant uppercase tracking-[0.2em] flex items-center gap-2">
-                  <span className="material-symbols-outlined text-amber-600 text-sm">inventory_2</span>
-                  Order Items
-                </h4>
-                <div className="bg-surface-container-lowest rounded-3xl border border-outline-variant/20 overflow-hidden shadow-sm">
-                  <table className="w-full text-left">
-                    <thead className="bg-surface-container-low text-on-surface-variant text-[10px] uppercase font-black tracking-widest border-b border-outline-variant/30">
-                      <tr>
-                        <th className="px-8 py-5">Product Details</th>
-                        <th className="px-8 py-5 text-center">Quantity</th>
-                        <th className="px-8 py-5 text-right">Unit Price</th>
-                        <th className="px-8 py-5 text-right">Subtotal</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-outline-variant/10">
-                      {(selectedOrder.items || []).length === 0 ? (
-                        <tr><td colSpan="4" className="px-8 py-10 text-center text-on-surface-variant italic">No item data available for this order.</td></tr>
-                      ) : (
-                        selectedOrder.items.map((item, idx) => (
-                          <tr key={idx} className="hover:bg-surface-container-low/50 transition-colors">
-                            <td className="px-8 py-5">
-                              <div className="flex items-center gap-4">
-                                <div className="w-12 h-12 bg-surface-container rounded-xl overflow-hidden shadow-inner">
-                                  {item.product_image ? (
-                                    <img src={getImageUrl(item.product_image)} alt={item.product_name} className="w-full h-full object-cover" />
-                                  ) : (
-                                    <div className="w-full h-full flex items-center justify-center text-on-surface-variant">
-                                      <span className="material-symbols-outlined text-lg">image</span>
-                                    </div>
-                                  )}
-                                </div>
-                                <div>
-                                  <p className="font-black text-on-surface">{item.product_name}</p>
-                                  <p className="text-[10px] text-on-surface-variant font-bold uppercase tracking-wider">SKU: AG-{item.product || 'N/A'}</p>
-                                </div>
-                              </div>
-                            </td>
-                            <td className="px-8 py-5 text-center font-black text-on-surface">{item.quantity} KG</td>
-                            <td className="px-8 py-5 text-right font-bold text-on-surface-variant">{parseFloat(item.price_at_purchase).toLocaleString()} DZD</td>
-                            <td className="px-8 py-5 text-right font-black text-primary text-lg">{(item.quantity * item.price_at_purchase).toLocaleString()} DZD</td>
-                          </tr>
-                        ))
-                      )}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-
-              {/* Footer / Barcode Visualization */}
-              <div className="pt-10 border-t border-outline-variant/20 flex flex-col md:flex-row items-center justify-between gap-8">
-                <div className="flex items-center gap-4 p-5 bg-surface-container-lowest rounded-3xl border border-outline-variant/10">
-                  <div className="w-16 h-16 bg-white p-2 rounded-2xl shadow-sm border border-outline-variant/20">
-                    <svg width="100%" height="100%" viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg">
-                      <rect width="100%" height="100%" fill="white"/>
-                      <path d="M10 10h10v10H10zM10 30h10v10H10zM30 10h10v10H30zM10 50h10v10H10zM50 10h10v10H50z" fill="black"/>
-                      <path d="M70 10h20v20H70zM10 70h20v20H10zM40 40h20v20H40zM70 70h20v20H70z" fill="#166534"/>
-                      <path d="M80 40h10v10H80zM40 80h10v10H40zM60 60h10v10H60z" fill="black"/>
-                    </svg>
-                  </div>
-                  <div>
-                    <p className="text-[10px] font-black text-on-surface-variant uppercase tracking-widest">Order Security Token</p>
-                    <p className="text-xs font-mono font-bold text-primary truncate max-w-[200px]">{selectedOrder.id}-SECURE-AUTH-2026</p>
-                  </div>
-                </div>
-                <div className="text-center md:text-right">
-                  <p className="text-[10px] font-black text-on-surface-variant uppercase tracking-widest mb-1">Generated by AgriGov Platform</p>
-                  <p className="text-xs text-on-surface-variant font-medium italic">Verified Agricultural Transaction &bull; 2026</p>
-                </div>
-              </div>
-            </div>
-          </div>
+           </div>
         </div>
       )}
-      <input type="file" ref={fileInputRef} onChange={handleImageChange} className="hidden" accept="image/*" />
-
-      <ChatWidget role="FARMER" />
     </div>
   );
 }

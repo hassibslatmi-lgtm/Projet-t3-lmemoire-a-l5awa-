@@ -44,6 +44,7 @@ urlpatterns = [
     path('api/iot/', include('iot.urls')),
     path('api/chat/', include('chat_assistant.urls')),
     path('api/finance/', include('finance.urls')),
+    path('api/complaints/', include('complaints.urls')),
 ]
 
 # هاد السطر هو "المفتاح" باش الصور يبانو في وقت التطوير

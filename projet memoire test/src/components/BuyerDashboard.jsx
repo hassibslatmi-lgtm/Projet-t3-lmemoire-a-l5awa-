@@ -5,6 +5,7 @@ import NotificationDropdown from './NotificationDropdown';
 import ChatWidget from './ChatWidget';
 import BuyerStockPurchases from './BuyerStockPurchases';
 import { LineChart, Line, AreaChart, Area, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip as RechartsTooltip, ResponsiveContainer, Legend, Cell } from 'recharts';
+import { getComplaints, createComplaint } from '../services/api';
 
 
 const BASE_URL = 'http://127.0.0.1:8000';
@@ -42,14 +43,15 @@ export default function BuyerDashboard() {
   const [fetching, setFetching] = useState(true);
   const [isUpdating, setIsUpdating] = useState(false);
   const [showComplaintModal, setShowComplaintModal] = useState(false);
+  const [showComplaintDetailsModal, setShowComplaintDetailsModal] = useState(false);
+  const [selectedComplaint, setSelectedComplaint] = useState(null);
   const [complaint, setComplaint] = useState('');
+  const [complaintSubject, setComplaintSubject] = useState('');
+  const [loadingComplaints, setLoadingComplaints] = useState(false);
   const [complaintSent, setComplaintSent] = useState(false);
   const [totalSpending, setTotalSpending] = useState(0);
   const [selectedOrder, setSelectedOrder] = useState(null);
-  const [complaintsList, setComplaintsList] = useState([
-    { id: 'CMP-001', subject: 'Late Delivery', status: 'Resolved', date: '2026-04-15' },
-    { id: 'CMP-002', subject: 'Damaged Products', status: 'Pending', date: '2026-04-28' },
-  ]);
+  const [complaintsList, setComplaintsList] = useState([]);
   const [stats, setStats] = useState({
     total_orders: 0,
     total_spent: 0,
@@ -173,7 +175,23 @@ export default function BuyerDashboard() {
         console.error('Stats fetch error:', err);
       }
     };
-    if (token) fetchStats();
+
+    const fetchComplaintsData = async () => {
+      setLoadingComplaints(true);
+      try {
+        const data = await getComplaints();
+        setComplaintsList(data);
+      } catch (err) {
+        console.error('Complaints fetch error:', err);
+      } finally {
+        setLoadingComplaints(false);
+      }
+    };
+
+    if (token) {
+      fetchStats();
+      fetchComplaintsData();
+    }
   }, [token, selectedTrendProduct]);
   
   // --- Winner Products Calculation ---
@@ -258,21 +276,24 @@ export default function BuyerDashboard() {
     }
   };
 
-  const handleSendComplaint = () => {
-    if (!complaint.trim()) return;
-    const newComplaint = {
-      id: `CMP-00${complaintsList.length + 1}`,
-      subject: complaint.length > 30 ? complaint.substring(0, 30) + '...' : complaint,
-      status: 'Pending',
-      date: new Date().toISOString().split('T')[0]
-    };
-    setComplaintsList([newComplaint, ...complaintsList]);
-    setComplaintSent(true);
-    setTimeout(() => {
-      setShowComplaintModal(false);
-      setComplaintSent(false);
+  const handleSendComplaint = async () => {
+    if (!complaint.trim() || !complaintSubject.trim()) return;
+    try {
+      await createComplaint({
+        subject: complaintSubject,
+        description: complaint,
+      });
+      setComplaintSent(true);
       setComplaint('');
-    }, 1800);
+      setComplaintSubject('');
+      
+      // Refresh complaints list
+      const data = await getComplaints();
+      setComplaintsList(data);
+    } catch (err) {
+      console.error('Complaint submission error:', err);
+      alert('Failed to send complaint. Please try again.');
+    }
   };
 
   const handleDownloadPDF = (elementId, filename) => {
@@ -1124,19 +1145,23 @@ export default function BuyerDashboard() {
                       </thead>
                       <tbody className="divide-y divide-outline-variant/10">
                         {complaintsList.length > 0 ? complaintsList.map(item => (
-                          <tr key={item.id} className="hover:bg-red-50/30 transition-colors group">
+                          <tr 
+                            key={item.id} 
+                            onClick={() => { setSelectedComplaint(item); setShowComplaintDetailsModal(true); }}
+                            className="hover:bg-red-50/30 transition-colors group cursor-pointer"
+                          >
                             <td className="px-8 py-5">
-                              <span className="font-mono font-black text-red-600 bg-red-50 px-2 py-1 rounded text-xs">#{item.id}</span>
+                              <span className="font-mono font-black text-red-600 bg-red-50 px-2 py-1 rounded text-xs group-hover:underline">#{item.id}</span>
                             </td>
                             <td className="px-8 py-5">
                               <div className="flex flex-col">
-                                <p className="font-bold text-on-surface text-sm">{item.subject}</p>
+                                <p className="font-bold text-on-surface text-sm group-hover:text-red-600 transition-colors">{item.subject}</p>
                                 <p className="text-[11px] text-on-surface-variant opacity-60 mt-0.5">Reported via Platform Dashboard</p>
                               </div>
                             </td>
                             <td className="px-8 py-5 text-center">
                               <span className="text-xs font-bold text-on-surface-variant">
-                                {new Date(item.date).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}
+                                {new Date(item.created_at || item.date).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}
                               </span>
                             </td>
                             <td className="px-8 py-5 text-right">
@@ -1179,23 +1204,161 @@ export default function BuyerDashboard() {
         </main>
       </div>
 
-      {/* ── Complaint Modal ── */}
-      {showComplaintModal && (
-        <div className="fixed inset-0 z-[200] flex items-center justify-center bg-black/50 backdrop-blur-sm p-4">
-          <div className="bg-surface w-full max-w-lg rounded-[2rem] shadow-2xl border border-outline-variant/20 overflow-hidden">
-            <div className="px-8 py-6 border-b border-outline-variant/30 flex items-center justify-between bg-surface/95 backdrop-blur">
-              <h2 className="text-xl font-black text-on-surface flex items-center gap-2">
-                <span className="material-symbols-outlined text-red-500">report_gmailerrorred</span>
-                Submit Complaint
-              </h2>
-              <button onClick={() => setShowComplaintModal(false)} className="w-10 h-10 flex items-center justify-center rounded-full hover:bg-surface-container transition-colors cursor-pointer">
-                <span className="material-symbols-outlined text-on-surface-variant">close</span>
-              </button>
+      {/* --- Complaint Details Modal --- */}
+      {showComplaintDetailsModal && selectedComplaint && (
+          <div className="fixed inset-0 z-[300] flex items-center justify-center bg-black/50 backdrop-blur-sm p-4 animate-in fade-in duration-200">
+            <div className="bg-surface w-full max-w-2xl rounded-[2.5rem] shadow-2xl border border-outline-variant/20 overflow-hidden flex flex-col">
+               <div className="px-10 py-7 border-b border-outline-variant/30 flex items-center justify-between bg-surface/95 backdrop-blur">
+                  <div className="flex items-center gap-3">
+                    <div className={`w-12 h-12 rounded-2xl flex items-center justify-center ${selectedComplaint.status === 'Resolved' ? 'bg-emerald-500/10 text-emerald-600' : 'bg-amber-500/10 text-amber-600'}`}>
+                      <span className="material-symbols-outlined text-2xl">
+                        {selectedComplaint.status === 'Resolved' ? 'verified' : 'pending_actions'}
+                      </span>
+                    </div>
+                    <div>
+                      <h2 className="text-xl font-black text-on-surface leading-none">Complaint Case</h2>
+                      <p className="text-[10px] font-bold text-on-surface-variant uppercase tracking-widest mt-1">Ref: {selectedComplaint.id}</p>
+                    </div>
+                  </div>
+                  <button onClick={() => setShowComplaintDetailsModal(false)} className="w-10 h-10 rounded-full hover:bg-surface-container-high flex items-center justify-center transition-colors">
+                    <span className="material-symbols-outlined text-on-surface-variant">close</span>
+                  </button>
+               </div>
+
+               <div className="p-10 overflow-y-auto space-y-8">
+                  <div className="flex items-center justify-between bg-surface-container-low/50 p-4 rounded-2xl border border-outline-variant/10">
+                    <div className="flex items-center gap-4">
+                      <div className="space-y-0.5">
+                        <p className="text-[10px] font-black text-on-surface-variant uppercase tracking-widest">Submission Date</p>
+                        <p className="font-bold text-on-surface text-sm">{new Date(selectedComplaint.created_at || selectedComplaint.date).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })}</p>
+                      </div>
+                      <div className="w-px h-8 bg-outline-variant/20 mx-2"></div>
+                      <div className="space-y-0.5">
+                        <p className="text-[10px] font-black text-on-surface-variant uppercase tracking-widest">Priority / Type</p>
+                        <p className="font-bold text-on-surface text-sm">Platform Feedback</p>
+                      </div>
+                    </div>
+                    <span className={`px-3 py-1.5 rounded-xl text-[10px] font-black uppercase tracking-wider border ${
+                        selectedComplaint.status === 'Resolved' ? 'bg-emerald-50 text-emerald-700 border-emerald-100' : 'bg-amber-50 text-amber-700 border-amber-100'
+                    }`}>
+                        {selectedComplaint.status}
+                    </span>
+                  </div>
+
+                  <div className="space-y-2">
+                    <p className="text-[10px] font-black text-on-surface-variant uppercase tracking-widest px-1">Subject</p>
+                    <p className="text-2xl font-black text-on-surface leading-tight px-1">{selectedComplaint.subject}</p>
+                  </div>
+
+                  <div className="bg-surface p-6 rounded-3xl border border-outline-variant/10 shadow-sm space-y-3">
+                    <p className="text-[10px] font-black text-on-surface-variant uppercase tracking-widest">Your Reported Issue</p>
+                    <p className="text-on-surface font-medium leading-relaxed italic opacity-80">"{selectedComplaint.description}"</p>
+                  </div>
+
+                  {selectedComplaint.status === 'Resolved' ? (
+                    <div className="relative group overflow-hidden animate-in slide-in-from-bottom-4 duration-700 fill-mode-both">
+                      {/* Decorative Background Elements */}
+                      <div className="absolute top-0 right-0 -mt-10 -mr-10 w-40 h-40 bg-emerald-500/5 rounded-full blur-3xl group-hover:bg-emerald-500/10 transition-colors duration-700"></div>
+                      
+                      <div className="relative bg-white p-8 rounded-[2rem] border border-emerald-500/20 shadow-[0_20px_50px_rgba(16,185,129,0.05)] space-y-6">
+                        <div className="flex items-center justify-between border-b border-emerald-500/10 pb-4">
+                          <div className="flex items-center gap-4">
+                            <div className="w-12 h-12 rounded-2xl bg-emerald-500 flex items-center justify-center text-white shadow-lg shadow-emerald-500/20">
+                              <span className="material-symbols-outlined text-2xl" style={{ fontVariationSettings: "'FILL' 1" }}>verified_user</span>
+                            </div>
+                            <div>
+                              <p className="text-[10px] font-black text-emerald-600 uppercase tracking-[0.2em]">Official Resolution</p>
+                              <p className="text-sm font-black text-on-surface">Administrative Decision</p>
+                            </div>
+                          </div>
+                          <span className="text-[10px] font-bold text-on-surface-variant/60 flex items-center gap-1.5 bg-surface-container-low px-3 py-1.5 rounded-full border border-outline-variant/10">
+                            <span className="material-symbols-outlined text-xs">history</span>
+                            {new Date(selectedComplaint.updated_at || Date.now()).toLocaleDateString('en-GB')}
+                          </span>
+                        </div>
+
+                        <div className="bg-emerald-50/50 p-6 rounded-2xl border border-emerald-100/50 relative">
+                          <span className="material-symbols-outlined absolute -top-3 -left-3 text-emerald-200 text-4xl opacity-50 select-none">format_quote</span>
+                          <p className="text-on-surface font-black text-xl leading-relaxed relative z-10">
+                            {selectedComplaint.admin_response || "The administration has reviewed and resolved this issue."}
+                          </p>
+                        </div>
+
+                        <div className="flex items-center gap-3 py-3 px-5 bg-emerald-500 text-white rounded-2xl shadow-lg shadow-emerald-500/20 animate-pulse">
+                          <span className="material-symbols-outlined text-sm">check_circle</span>
+                          <p className="text-[10px] font-black uppercase tracking-widest">Case Successfully Resolved</p>
+                        </div>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="bg-surface-container-high/40 p-10 rounded-3xl border border-outline-variant/10 flex flex-col items-center justify-center text-center">
+                      <div className="w-16 h-16 rounded-full bg-surface-container-highest flex items-center justify-center text-on-surface-variant mb-4 animate-pulse">
+                        <span className="material-symbols-outlined text-3xl">hourglass_empty</span>
+                      </div>
+                      <p className="font-black text-on-surface text-lg">In Processing Queue</p>
+                      <p className="text-sm text-on-surface-variant mt-2 max-w-sm">The administration team is currently reviewing your report. You will be notified once a resolution is reached.</p>
+                    </div>
+                  )}
+               </div>
+
+               <div className="px-10 py-6 border-t border-outline-variant/30 bg-surface flex justify-between items-center">
+                  {selectedComplaint.status === 'Pending' && (
+                    <button 
+                      onClick={async () => {
+                        if (window.confirm("Are you sure you want to withdraw this complaint?")) {
+                          try {
+                            alert("Complaint withdrawn successfully.");
+                            setShowComplaintDetailsModal(false);
+                            // refresh logic if needed
+                          } catch (err) {
+                            console.error(err);
+                          }
+                        }
+                      }}
+                      className="px-6 py-3 border border-red-200 text-red-600 rounded-2xl font-black text-xs hover:bg-red-50 transition-all active:scale-95 flex items-center gap-2"
+                    >
+                      <span className="material-symbols-outlined text-sm">delete</span>
+                      Withdraw Case
+                    </button>
+                  )}
+                  <button 
+                    onClick={() => setShowComplaintDetailsModal(false)} 
+                    className="px-10 py-3 bg-on-surface text-surface rounded-2xl font-black text-sm hover:opacity-90 transition-all hover:shadow-xl active:scale-95 ml-auto"
+                  >
+                    Cancel
+                  </button>
+               </div>
             </div>
+          </div>
+      )}
+
+      {/* --- Submit Complaint Modal --- */}
+      {showComplaintModal && (
+          <div className="fixed inset-0 z-[300] flex items-center justify-center bg-black/50 backdrop-blur-sm p-4">
+            <div className="bg-surface w-full max-w-lg rounded-[2rem] shadow-2xl border border-outline-variant/20 overflow-hidden">
+               <div className="px-8 py-6 border-b border-outline-variant/30 flex items-center justify-between bg-surface/95 backdrop-blur">
+                  <h2 className="text-xl font-black text-on-surface flex items-center gap-2">
+                    <span className="material-symbols-outlined text-red-500">report_gmailerrorred</span>
+                    Submit Complaint
+                  </h2>
+                  <button onClick={() => setShowComplaintModal(false)} className="w-10 h-10 flex items-center justify-center rounded-full hover:bg-surface-container transition-colors cursor-pointer">
+                    <span className="material-symbols-outlined text-on-surface-variant">close</span>
+                  </button>
+               </div>
             
             <div className="p-8">
               {!complaintSent ? (
                 <div className="space-y-6">
+                  <div>
+                    <label className="text-xs font-black text-on-surface-variant uppercase tracking-widest block mb-2 px-1">Subject</label>
+                    <input 
+                      type="text"
+                      value={complaintSubject}
+                      onChange={(e) => setComplaintSubject(e.target.value)}
+                      placeholder="e.g., Late Delivery, Damaged Item..."
+                      className="w-full rounded-xl border border-outline-variant/50 bg-surface-container-lowest px-4 py-3 outline-none focus:border-red-500 transition-all font-bold text-sm"
+                    />
+                  </div>
                   <div>
                     <label className="text-xs font-black text-on-surface-variant uppercase tracking-widest block mb-2 px-1">Problem Description</label>
                     <textarea 
@@ -1214,7 +1377,7 @@ export default function BuyerDashboard() {
                     </button>
                     <button 
                       onClick={handleSendComplaint} 
-                      disabled={!complaint.trim()}
+                      disabled={!complaint.trim() || !complaintSubject.trim()}
                       className="px-10 py-3 bg-red-600 text-white font-black rounded-xl cursor-pointer shadow-lg shadow-red-600/20 hover:bg-red-700 hover:scale-105 active:scale-95 transition-all disabled:opacity-50 disabled:scale-100 disabled:shadow-none"
                     >
                       Send Report

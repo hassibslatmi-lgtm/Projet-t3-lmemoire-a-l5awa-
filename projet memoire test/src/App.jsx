@@ -16,6 +16,7 @@ import TransporterDashboard from './components/TransporterDashboard';
 import TransporterManageProfile from './components/TransporterManageProfile';
 import TransporterMissions from './components/TransporterMissions';
 import TransporterRequests from './components/TransporterRequests';
+import TransporterOrders from './components/TransporterOrders';
 
 function App() {
   return (
@@ -41,6 +42,7 @@ function App() {
         <Route path="/transporter/profile" element={<TransporterManageProfile />} />
         <Route path="/transporter/requests" element={<TransporterRequests />} />
         <Route path="/transporter/missions" element={<TransporterMissions />} />
+        <Route path="/transporter/orders" element={<TransporterOrders />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </BrowserRouter>

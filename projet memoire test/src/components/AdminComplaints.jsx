@@ -1,4 +1,5 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
+import { getComplaints, resolveComplaint } from '../services/api';
 
 const MOCK_COMPLAINTS = [
   { id: 'C-8821', name: 'Sarah Chen', role: 'Farmer', date: '2023-10-24', dateLabel: 'Oct 24, 2023', type: 'Product Quality', status: 'Waiting', initials: 'SC', color: 'bg-rose-400',
@@ -19,7 +20,8 @@ const MOCK_COMPLAINTS = [
 ];
 
 const STATUS_STYLES = {
-  'Waiting':  'bg-amber-100 text-amber-700',
+  'Pending':  'bg-amber-100 text-amber-700',
+  'In Progress': 'bg-blue-100 text-blue-700',
   'Resolved': 'bg-green-100 text-green-700',
 };
 
@@ -29,7 +31,7 @@ const ROLE_STYLES = {
   'Transporter': 'bg-orange-100 text-orange-800',
 };
 
-const TABS = ['All', 'Waiting', 'Resolved'];
+const TABS = ['All', 'Pending', 'In Progress', 'Resolved'];
 const ROLES = ['All Roles', 'Farmer', 'Buyer', 'Transporter'];
 
 export default function AdminComplaints() {
@@ -38,8 +40,25 @@ export default function AdminComplaints() {
   const [sortBy, setSortBy] = useState('Date');
   const [selectedId, setSelectedId] = useState(null);
   const [replyText, setReplyText] = useState('');
-  const [complaints, setComplaints] = useState(MOCK_COMPLAINTS);
+  const [complaints, setComplaints] = useState([]);
   const [searchText, setSearchText] = useState('');
+  const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    fetchComplaints();
+  }, []);
+
+  const fetchComplaints = async () => {
+    setLoading(true);
+    try {
+      const data = await getComplaints();
+      setComplaints(data);
+    } catch (err) {
+      console.error("Failed to fetch complaints:", err);
+    } finally {
+      setLoading(false);
+    }
+  };
 
   const selected = complaints.find(c => c.id === selectedId);
 
@@ -48,30 +67,42 @@ export default function AdminComplaints() {
     if (filterStatus !== 'All') result = result.filter(c => c.status === filterStatus);
     if (filterRole !== 'All Roles') result = result.filter(c => c.role === filterRole);
     if (searchText) result = result.filter(c =>
-      c.name.toLowerCase().includes(searchText.toLowerCase()) ||
-      c.id.toLowerCase().includes(searchText.toLowerCase()) ||
-      c.type.toLowerCase().includes(searchText.toLowerCase())
+      (c.sender_name || "").toLowerCase().includes(searchText.toLowerCase()) ||
+      String(c.id).toLowerCase().includes(searchText.toLowerCase()) ||
+      (c.subject || "").toLowerCase().includes(searchText.toLowerCase())
     );
-    if (sortBy === 'Date') result = [...result].sort((a, b) => new Date(b.date) - new Date(a.date));
-    if (sortBy === 'Status') result = [...result].sort((a, b) => a.status.localeCompare(b.status));
-    if (sortBy === 'Type') result = [...result].sort((a, b) => a.type.localeCompare(b.type));
-    if (sortBy === 'User') result = [...result].sort((a, b) => a.name.localeCompare(b.name));
+    if (sortBy === 'Date') result = [...result].sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+    if (sortBy === 'Status') result = [...result].sort((a, b) => (a.status || "").localeCompare(b.status || ""));
+    if (sortBy === 'Type') result = [...result].sort((a, b) => (a.subject || "").localeCompare(b.subject || ""));
+    if (sortBy === 'User') result = [...result].sort((a, b) => (a.sender_name || "").localeCompare(b.sender_name || ""));
     if (sortBy === 'Role') result = [...result].sort((a, b) => a.role.localeCompare(b.role));
     return result;
   }, [complaints, filterStatus, filterRole, sortBy, searchText]);
 
-  const handleUpdateStatus = (id, newStatus) => {
-    setComplaints(prev => prev.map(c => c.id === id ? { ...c, status: newStatus } : c));
+  const handleUpdateStatus = async (id, newStatus) => {
+    try {
+      await resolveComplaint(id, { status: newStatus, admin_response: replyText || "Status updated by admin." });
+      fetchComplaints();
+      setReplyText('');
+    } catch (err) {
+      console.error("Failed to update status:", err);
+      alert("Failed to update status.");
+    }
   };
 
-  const handleReply = () => {
+  const handleReply = async () => {
     if (!replyText.trim() || !selectedId) return;
-    const now = new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
-    setComplaints(prev => prev.map(c => c.id === selectedId
-      ? { ...c, chat: [...c.chat, { from: 'admin', text: replyText, time: now }] }
-      : c
-    ));
-    setReplyText('');
+    try {
+      await resolveComplaint(selectedId, { 
+        status: selected.status === 'Pending' ? 'In Progress' : selected.status, 
+        admin_response: replyText 
+      });
+      fetchComplaints();
+      setReplyText('');
+    } catch (err) {
+      console.error("Failed to send response:", err);
+      alert("Failed to send response.");
+    }
   };
 
   const totalWaiting = complaints.filter(c => c.status === 'Waiting').length;
@@ -102,16 +133,16 @@ export default function AdminComplaints() {
           </div>
         </div>
         <div className="bg-white p-5 rounded-xl border border-outline-variant/30 shadow-sm">
-          <p className="text-on-surface-variant text-xs font-bold uppercase tracking-wider">Waiting</p>
+          <p className="text-on-surface-variant text-xs font-bold uppercase tracking-wider">Pending</p>
           <div className="flex items-end justify-between mt-1">
-            <p className="text-2xl font-black text-on-surface">{totalWaiting}</p>
+            <p className="text-2xl font-black text-on-surface">{complaints.filter(c => c.status === 'Pending').length}</p>
             <span className="text-amber-600 text-xs font-bold bg-amber-50 px-1.5 py-0.5 rounded">Action required</span>
           </div>
         </div>
         <div className="bg-white p-5 rounded-xl border border-outline-variant/30 shadow-sm">
           <p className="text-on-surface-variant text-xs font-bold uppercase tracking-wider">Resolved</p>
           <div className="flex items-end justify-between mt-1">
-            <p className="text-2xl font-black text-on-surface">{totalResolved}</p>
+            <p className="text-2xl font-black text-on-surface">{complaints.filter(c => c.status === 'Resolved').length}</p>
             <span className="text-green-600 text-xs font-bold flex items-center bg-green-50 px-1.5 py-0.5 rounded"><span className="material-symbols-outlined text-xs">check_circle</span></span>
           </div>
         </div>
@@ -172,25 +203,31 @@ export default function AdminComplaints() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-outline-variant/20">
-                {filtered.length === 0 ? (
+                {loading ? (
+                  <tr><td colSpan="5" className="py-12 text-center text-on-surface-variant text-sm">Loading complaints...</td></tr>
+                ) : filtered.length === 0 ? (
                   <tr><td colSpan="5" className="py-12 text-center text-on-surface-variant text-sm">No complaints match your filter.</td></tr>
                 ) : filtered.map(c => (
                   <tr key={c.id} onClick={() => setSelectedId(c.id)}
                     className="cursor-pointer transition-colors hover:bg-primary/5">
                     <td className="px-5 py-4">
                       <div className="flex items-center gap-3">
-                        <div className={`size-9 rounded-full ${c.color} flex items-center justify-center text-white text-xs font-black flex-shrink-0`}>{c.initials}</div>
+                        <div className={`size-9 rounded-full bg-primary flex items-center justify-center text-white text-xs font-black flex-shrink-0`}>
+                          {(c.sender_name || "U").charAt(0).toUpperCase()}
+                        </div>
                         <div>
-                          <p className="text-sm font-bold text-on-surface">{c.name}</p>
+                          <p className="text-sm font-bold text-on-surface">{c.sender_name || "Anonymous"}</p>
                           <p className="text-[10px] text-on-surface-variant">#{c.id}</p>
                         </div>
                       </div>
                     </td>
                     <td className="px-5 py-4">
-                      <span className={`px-2.5 py-1 rounded-full text-[10px] font-bold uppercase ${ROLE_STYLES[c.role] || 'bg-slate-100 text-slate-600'}`}>{c.role}</span>
+                      <span className={`px-2.5 py-1 rounded-full text-[10px] font-bold uppercase ${ROLE_STYLES[c.sender_role] || 'bg-slate-100 text-slate-600'}`}>{c.sender_role || "User"}</span>
                     </td>
-                    <td className="px-5 py-4 text-sm font-medium text-on-surface">{c.type}</td>
-                    <td className="px-5 py-4 text-sm text-on-surface-variant">{c.dateLabel}</td>
+                    <td className="px-5 py-4 text-sm font-medium text-on-surface">{c.subject}</td>
+                    <td className="px-5 py-4 text-sm text-on-surface-variant">
+                      {new Date(c.created_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}
+                    </td>
                     <td className="px-5 py-4">
                       <span className={`px-2.5 py-1 rounded-full text-[10px] font-bold uppercase ${STATUS_STYLES[c.status] || 'bg-slate-100 text-slate-600'}`}>{c.status}</span>
                     </td>
@@ -215,26 +252,29 @@ export default function AdminComplaints() {
            <div className="bg-white w-full max-w-2xl rounded-2xl shadow-2xl flex flex-col border border-slate-200 overflow-hidden max-h-[90vh]">
               {/* Modal Header */}
               <div className="px-6 py-5 border-b border-slate-100 flex items-center justify-between bg-white z-20">
-                 <div className="flex items-center gap-4">
-                    <div className={`size-12 rounded-xl ${selected.color} flex items-center justify-center text-white font-black text-xl flex-shrink-0 shadow-sm`}>{selected.initials}</div>
+                  <div className="flex items-center gap-4">
+                    <div className={`size-12 rounded-xl bg-primary flex items-center justify-center text-white font-black text-xl flex-shrink-0 shadow-sm`}>
+                      {(selected.sender_name || "U").charAt(0).toUpperCase()}
+                    </div>
                     <div>
-                        <h2 className="text-xl font-black text-slate-800 leading-tight">{selected.name}</h2>
+                        <h2 className="text-xl font-black text-slate-800 leading-tight">{selected.sender_name || "Anonymous"}</h2>
                         <div className="flex items-center gap-2 mt-1">
                            <span className="text-xs font-bold text-primary">#{selected.id}</span>
                            <span className="text-slate-300">•</span>
-                           <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${ROLE_STYLES[selected.role]}`}>{selected.role}</span>
+                           <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${ROLE_STYLES[selected.sender_role]}`}>{selected.sender_role || "User"}</span>
                         </div>
                     </div>
-                 </div>
+                  </div>
                  <div className="flex items-center gap-3">
-                    <select 
-                      value={selected.status}
-                      onChange={(e) => handleUpdateStatus(selected.id, e.target.value)}
-                      className={`text-[10px] font-black uppercase tracking-widest px-3 py-1.5 rounded-lg border cursor-pointer outline-none transition-all ${STATUS_STYLES[selected.status]}`}
-                    >
-                      <option value="Waiting">Waiting</option>
-                      <option value="Resolved">Resolved</option>
-                    </select>
+                     <select 
+                       value={selected.status}
+                       onChange={(e) => handleUpdateStatus(selected.id, e.target.value)}
+                       className={`text-[10px] font-black uppercase tracking-widest px-3 py-1.5 rounded-lg border cursor-pointer outline-none transition-all ${STATUS_STYLES[selected.status]}`}
+                     >
+                       <option value="Pending">Pending</option>
+                       <option value="In Progress">In Progress</option>
+                       <option value="Resolved">Resolved</option>
+                     </select>
                     <button onClick={() => setSelectedId(null)} className="p-2 text-slate-400 hover:bg-slate-100 rounded-full transition-colors flex items-center justify-center">
                        <span className="material-symbols-outlined text-lg">close</span>
                     </button>
@@ -242,43 +282,39 @@ export default function AdminComplaints() {
               </div>
               
               <div className="flex-1 overflow-y-auto bg-slate-50/50 p-6 space-y-6">
-                  {/* Info Cards */}
-                  <div className="grid grid-cols-2 gap-4">
+                  {/* Info Cards *                   <div className="grid grid-cols-2 gap-4">
                     <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
-                      <p className="text-[10px] font-bold text-slate-400 uppercase mb-1">Product Reference</p>
-                      <p className="text-sm font-bold text-slate-700">{selected.product}</p>
+                      <p className="text-[10px] font-bold text-slate-400 uppercase mb-1">Subject</p>
+                      <p className="text-sm font-bold text-slate-700">{selected.subject}</p>
                     </div>
                     <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
-                      <p className="text-[10px] font-bold text-slate-400 uppercase mb-1">Category / Type</p>
-                      <p className="text-sm font-bold text-slate-700">{selected.type}</p>
+                      <p className="text-[10px] font-bold text-slate-400 uppercase mb-1">Submission Date</p>
+                      <p className="text-sm font-bold text-slate-700">{new Date(selected.created_at).toLocaleString()}</p>
                     </div>
                   </div>
 
                   <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
-                      <p className="text-[10px] font-bold text-slate-400 uppercase mb-2">Original Complaint</p>
-                      <p className="text-sm italic text-slate-600 leading-relaxed font-medium">"{selected.message}"</p>
+                      <p className="text-[10px] font-bold text-slate-400 uppercase mb-2">Issue Description</p>
+                      <p className="text-sm text-slate-600 leading-relaxed font-medium">{selected.description}</p>
                   </div>
-
-                  {/* Chat History */}
+                  {/* Admin Response */}
                   <div className="space-y-4">
                     <div className="flex items-center gap-2 mb-4">
                        <span className="h-px flex-1 bg-slate-200"></span>
-                       <span className="text-[10px] font-bold text-slate-400 uppercase">Discussion History</span>
+                       <span className="text-[10px] font-bold text-slate-400 uppercase">Admin Resolution</span>
                        <span className="h-px flex-1 bg-slate-200"></span>
                     </div>
-                    {selected.chat.map((msg, i) => (
-                      <div key={i} className={`flex flex-col gap-1 ${msg.from === 'admin' ? 'items-end' : 'items-start'}`}>
-                        <div className={`px-4 py-2.5 rounded-2xl shadow-sm max-w-[85%] text-sm font-medium ${
-                          msg.from === 'admin' 
-                            ? 'bg-primary text-white rounded-tr-none' 
-                            : 'bg-white text-slate-700 rounded-tl-none border border-slate-200'
-                        }`}>
-                          {msg.text}
+                    {selected.admin_response ? (
+                      <div className="flex flex-col gap-1 items-end">
+                        <div className="px-4 py-2.5 rounded-2xl shadow-sm max-w-[85%] text-sm font-medium bg-primary text-white rounded-tr-none">
+                          {selected.admin_response}
                         </div>
-                        <span className="text-[10px] text-slate-400 mt-1">{msg.time}</span>
                       </div>
-                    ))}
+                    ) : (
+                      <p className="text-center text-xs text-slate-400 italic">No response sent yet.</p>
+                    )}
                   </div>
+
               </div>
               
               {/* Reply Section */}
