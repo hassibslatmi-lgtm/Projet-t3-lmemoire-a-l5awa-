@@ -10,8 +10,12 @@ import {
   deleteFarmerProduct, 
   getCategories, 
   getFarmerProfile,
-  getOfficialProducts
+  getOfficialProducts,
+  getFarmerProductStats
 } from '../services/api';
+import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip as RechartsTooltip, ResponsiveContainer, Cell } from 'recharts';
+
+const COLORS = ['#10b981', '#2563eb', '#f59e0b', '#8b5cf6', '#ec4899', '#f97316'];
 
 export default function FarmerManageProducts() {
   const navigate = useNavigate();
@@ -30,6 +34,17 @@ export default function FarmerManageProducts() {
   const [view, setView] = useState('list'); 
   const [editingProduct, setEditingProduct] = useState(null);
   const [loading, setLoading] = useState(false);
+  
+  // --- Stats & Filter States ---
+  const [timeFilter, setTimeFilter] = useState('all');
+  const [customDate, setCustomDate] = useState('');
+  const [productStats, setProductStats] = useState({
+    revenue: 0,
+    quantity_sold: 0,
+    total_orders: 0,
+    top_product: 'N/A',
+    chart_data: []
+  });
 
   const initialFormState = {
     name: '',
@@ -54,10 +69,24 @@ export default function FarmerManageProducts() {
     return op ? op.price : '0.00';
   };
 
-  // --- Fetch Initial Data ---
+  // --- Fetch Initial Data & Stats ---
   useEffect(() => {
     fetchInitialData();
   }, []);
+
+  useEffect(() => {
+    fetchStats();
+  }, [timeFilter, customDate]);
+
+  const fetchStats = async () => {
+    if (timeFilter === 'custom' && !customDate) return;
+    try {
+      const stats = await getFarmerProductStats(timeFilter, customDate);
+      setProductStats(stats || { revenue: 0, quantity_sold: 0, total_orders: 0, top_product: 'N/A', chart_data: [] });
+    } catch (err) {
+      console.error("Failed to fetch product stats", err);
+    }
+  };
 
   const fetchInitialData = async () => {
     try {
@@ -181,18 +210,103 @@ export default function FarmerManageProducts() {
   // --- Render Functions ---
   const renderList = () => (
     <>
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
         <div>
           <h1 className="text-3xl font-black text-on-surface font-headline tracking-tight">Manage Products</h1>
           <p className="text-on-surface-variant mt-1 text-sm">Hello {userProfile.full_name}, manage your farm's harvest listings here.</p>
         </div>
-        <button onClick={handleAddNewClick} className="px-6 py-3 bg-primary text-on-primary font-bold rounded-xl shadow-md hover:shadow-lg transition-all flex items-center justify-center gap-2">
+        <button onClick={handleAddNewClick} className="px-6 py-3 bg-primary text-on-primary font-bold rounded-xl shadow-md hover:shadow-lg transition-all flex items-center justify-center gap-2 shrink-0">
           <span className="material-symbols-outlined text-[20px]">add_circle</span>
           Add New Product
         </button>
       </div>
 
-      <div className="bg-surface rounded-xl border border-outline-variant/30 shadow-sm overflow-hidden auto-cols-auto mt-6">
+      {/* --- Time Filters & Stats Section --- */}
+      <div className="bg-surface p-6 rounded-2xl border border-outline-variant/30 shadow-sm mb-6">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-6">
+          <h2 className="text-lg font-bold text-on-surface flex items-center gap-2">
+            <span className="material-symbols-outlined text-primary">monitoring</span>
+            Sales Performance
+          </h2>
+          <div className="flex flex-wrap items-center gap-2">
+            {['all', 'today', 'month', 'year', 'custom'].map(filter => (
+              <button
+                key={filter}
+                onClick={() => setTimeFilter(filter)}
+                className={`px-4 py-2 rounded-lg text-sm font-bold transition-all capitalize ${
+                  timeFilter === filter 
+                    ? 'bg-primary text-on-primary shadow-md' 
+                    : 'bg-surface-container-low text-on-surface-variant hover:bg-surface-container-high'
+                }`}
+              >
+                {filter === 'all' ? 'All Time' : filter === 'month' ? 'This Month' : filter === 'year' ? 'This Year' : filter}
+              </button>
+            ))}
+            {timeFilter === 'custom' && (
+              <input 
+                type="date" 
+                value={customDate} 
+                onChange={(e) => setCustomDate(e.target.value)}
+                className="px-4 py-2 rounded-lg bg-surface-container-lowest border border-outline-variant/50 focus:border-primary focus:ring-1 focus:ring-primary outline-none text-sm font-medium"
+              />
+            )}
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
+          <div className="bg-surface-container-lowest p-4 rounded-xl border border-outline-variant/20 flex items-center gap-4">
+            <div className="w-12 h-12 rounded-full bg-green-100 flex items-center justify-center shrink-0">
+               <span className="material-symbols-outlined text-green-600">payments</span>
+            </div>
+            <div>
+               <p className="text-sm font-bold text-on-surface-variant uppercase tracking-wider">Revenue</p>
+               <h3 className="text-2xl font-black text-on-surface">{productStats.revenue.toLocaleString()} DZD</h3>
+            </div>
+          </div>
+          <div className="bg-surface-container-lowest p-4 rounded-xl border border-outline-variant/20 flex items-center gap-4">
+            <div className="w-12 h-12 rounded-full bg-blue-100 flex items-center justify-center shrink-0">
+               <span className="material-symbols-outlined text-blue-600">inventory_2</span>
+            </div>
+            <div>
+               <p className="text-sm font-bold text-on-surface-variant uppercase tracking-wider">Quantity Sold</p>
+               <h3 className="text-2xl font-black text-on-surface">{productStats.quantity_sold} KG</h3>
+            </div>
+          </div>
+          <div className="bg-surface-container-lowest p-4 rounded-xl border border-outline-variant/20 flex items-center gap-4">
+            <div className="w-12 h-12 rounded-full bg-orange-100 flex items-center justify-center shrink-0">
+               <span className="material-symbols-outlined text-orange-600">shopping_cart</span>
+            </div>
+            <div>
+               <p className="text-sm font-bold text-on-surface-variant uppercase tracking-wider">Total Orders</p>
+               <h3 className="text-2xl font-black text-on-surface">{productStats.total_orders}</h3>
+            </div>
+          </div>
+        </div>
+
+        {productStats.chart_data && productStats.chart_data.length > 0 && (
+          <div className="h-64 w-full">
+            <ResponsiveContainer width="100%" height="100%" minHeight={200}>
+              <BarChart data={productStats.chart_data} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
+                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="currentColor" className="text-outline-variant/30" />
+                <XAxis dataKey="name" axisLine={false} tickLine={false} tick={{ fill: 'currentColor', fontSize: 12 }} className="text-on-surface-variant" />
+                <YAxis axisLine={false} tickLine={false} tick={{ fill: 'currentColor', fontSize: 12 }} className="text-on-surface-variant" tickFormatter={(value) => `${value} DZD`} />
+                <RechartsTooltip 
+                  cursor={{ fill: 'rgba(0,0,0,0.05)' }}
+                  contentStyle={{ borderRadius: '12px', border: 'none', boxShadow: '0 10px 15px -3px rgba(0, 0, 0, 0.1)', fontWeight: 'bold' }}
+                  formatter={(value) => [`${value} DZD`, 'Revenue']}
+                />
+                <Bar dataKey="revenue" radius={[6, 6, 0, 0]}>
+                  {productStats.chart_data.map((entry, index) => (
+                    <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
+                  ))}
+                </Bar>
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+        )}
+      </div>
+
+      <div className="bg-surface rounded-xl border border-outline-variant/30 shadow-sm overflow-hidden auto-cols-auto">
         <div className="overflow-x-auto min-h-[400px]">
           <table className="w-full text-left whitespace-nowrap">
             <thead className="bg-surface-container-lowest text-on-surface-variant uppercase text-xs font-bold tracking-wider border-b border-outline-variant/30">

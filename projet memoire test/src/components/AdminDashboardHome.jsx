@@ -7,6 +7,7 @@ import {
    getAllUsers, getAdminStats, getMarketAnalytics,
    getTransactionAnalytics, getOfficialProducts, getPriceHistory
 } from '../services/api';
+import { useTranslation } from 'react-i18next';
 
 const SECTION_SHORTCUTS = [
    {
@@ -51,6 +52,7 @@ const WILAYA_COLORS = ['#3b82f6', '#2563eb', '#1d4ed8', '#1e40af', '#1e3a8a'];
 const PRODUCT_LINE_COLORS = ['#2563eb', '#10b981', '#f59e0b'];
 
 export default function AdminDashboardHome({ onNavigate }) {
+   const { t } = useTranslation();
    const currentHour = new Date().getHours();
    const greeting = currentHour < 12 ? 'Good Morning' : currentHour < 18 ? 'Good Afternoon' : 'Good Evening';
 
@@ -182,7 +184,7 @@ export default function AdminDashboardHome({ onNavigate }) {
       return (
          <div className="flex flex-col items-center justify-center h-full py-20">
             <span className="animate-spin material-symbols-outlined text-primary text-5xl mb-4">progress_activity</span>
-            <p className="text-on-surface-variant font-bold animate-pulse">Synchronizing Command Center...</p>
+            <p className="text-on-surface-variant font-bold animate-pulse">Synchronizing...</p>
          </div>
       );
    }
@@ -193,9 +195,9 @@ export default function AdminDashboardHome({ onNavigate }) {
          {/* Hero Greeting */}
          <div className="relative overflow-hidden rounded-[2.5rem] bg-primary/10 p-8 md:p-12 mb-10 border border-primary/20">
             <div className="relative z-10">
-               <h2 className="text-4xl font-black text-on-surface tracking-tight mb-2">{greeting}, Ministry Admin 👋</h2>
+               <h2 className="text-4xl font-black text-on-surface tracking-tight mb-2">{t('welcome')}, Ministry Admin 👋</h2>
                <p className="text-on-surface-variant font-bold text-lg max-w-xl leading-relaxed">
-                  Real-time oversight of national agricultural performance, user activity, and market equilibrium.
+                  Real-time oversight of national agricultural performance.
                </p>
             </div>
             <div className="absolute right-[-20px] top-[-20px] opacity-10">
@@ -205,11 +207,11 @@ export default function AdminDashboardHome({ onNavigate }) {
 
          {/* ── 5 KPI Stats Row ── */}
          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-6 mb-10">
-            <StatCard title="Total Users" value={data.stats.total_users} icon="group" color="emerald" trend="+12%" />
-            <StatCard title="Total Volume" value={`${data.stats.total_volume.toLocaleString()} DA`} icon="payments" color="blue" trend="+15%" />
-            <StatCard title="Products" value={data.stats.total_products} icon="inventory_2" color="indigo" trend="+5%" />
-            <StatCard title="Total Orders" value={data.stats.total_orders} icon="shopping_cart" color="teal" trend="+8%" />
-            <StatCard title="Complaints" value={data.stats.complaints} icon="report_problem" color="amber" trend="Action required" isAlert />
+            <StatCard title={t('total_users')} value={data.stats.total_users} icon="group" color="emerald" trend="+12%" />
+            <StatCard title={t('total_volume')} value={`${data.stats.total_volume.toLocaleString()} DA`} icon="payments" color="blue" trend="+15%" />
+            <StatCard title={t('products')} value={data.stats.total_products} icon="inventory_2" color="indigo" trend="+5%" />
+            <StatCard title={t('total_orders')} value={data.stats.total_orders} icon="shopping_cart" color="teal" trend="+8%" />
+            <StatCard title={t('complaints')} value={data.stats.complaints} icon="report_problem" color="amber" trend="Action required" isAlert />
          </div>
 
          {/* ── Row 1: Registry & Growth ── */}
@@ -218,23 +220,23 @@ export default function AdminDashboardHome({ onNavigate }) {
             <div className="xl:col-span-3 bg-white rounded-[2.5rem] border border-outline-variant/30 shadow-sm overflow-hidden flex flex-col">
                <div className="p-8 border-b border-outline-variant/20 flex items-center justify-between">
                   <div>
-                     <h3 className="text-xl font-black text-on-surface">Recent User Registry</h3>
-                     <p className="text-xs text-on-surface-variant font-bold uppercase tracking-widest mt-1">Latest system entries</p>
+                     <h3 className="text-xl font-black text-on-surface">{t('recent_registry')}</h3>
+                     <p className="text-xs text-on-surface-variant font-bold uppercase tracking-widest mt-1">{t('latest_entries')}</p>
                   </div>
                   <button
                      onClick={() => onNavigate('accounts')}
                      className="px-4 py-2 bg-surface-container-high text-primary rounded-xl text-xs font-black uppercase tracking-widest hover:bg-primary hover:text-white transition-all"
                   >
-                     View Full Registry
+                     {t('view_full_registry')}
                   </button>
                </div>
                <div className="overflow-x-auto flex-1">
                   <table className="w-full text-left">
                      <thead className="bg-surface-container-low/50 text-[10px] font-black uppercase tracking-widest text-on-surface-variant/70">
                         <tr>
-                           <th className="px-8 py-4">Entity</th>
-                           <th className="px-8 py-4">Role</th>
-                           <th className="px-8 py-4">Status</th>
+                           <th className="px-8 py-4">{t('entity')}</th>
+                           <th className="px-8 py-4">{t('role')}</th>
+                           <th className="px-8 py-4">{t('status')}</th>
                         </tr>
                      </thead>
                      <tbody className="divide-y divide-outline-variant/10">
@@ -272,8 +274,8 @@ export default function AdminDashboardHome({ onNavigate }) {
             {/* Registry Expansion Trend */}
             <div className="xl:col-span-2 bg-white rounded-[2.5rem] border border-outline-variant/30 shadow-sm p-8">
                <div className="mb-8">
-                  <h3 className="text-xl font-black text-on-surface">Expansion Trend</h3>
-                  <p className="text-sm text-on-surface-variant font-medium">Daily registration volume growth.</p>
+                  <h3 className="text-xl font-black text-on-surface">{t('expansion_trend')}</h3>
+                  <p className="text-sm text-on-surface-variant font-medium">{t('expansion_trend_desc')}</p>
                </div>
                <div className="h-[250px] w-full">
                   <ResponsiveContainer width="100%" height="100%">

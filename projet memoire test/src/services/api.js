@@ -87,6 +87,12 @@ export const createOrder = (orderData) =>
 // ── Farmer Dashboard & Orders (New) ──────────────────────────────────────────
 export const getFarmerStats = () => request('/api/orders/farmer-stats/');
 
+export const getFarmerProductStats = (period = 'all', date = '') => {
+  let url = `/api/orders/farmer-product-stats/?period=${period}`;
+  if (date) url += `&date=${date}`;
+  return request(url);
+};
+
 export const getFarmerOrders = () => request('/api/orders/farmer/orders/');
 
 export const getBuyerStats = () => request('/api/orders/buyer-stats/');

@@ -18,8 +18,17 @@ import TransporterMissions from './components/TransporterMissions';
 import TransporterRequests from './components/TransporterRequests';
 import TransporterOrders from './components/TransporterOrders';
 import TransporterComplaints from './components/TransporterComplaints';
+import { useTranslation } from 'react-i18next';
+import { useEffect } from 'react';
 
 function App() {
+  const { i18n } = useTranslation();
+
+  useEffect(() => {
+    document.dir = i18n.language === 'ar' ? 'rtl' : 'ltr';
+    document.documentElement.lang = i18n.language;
+  }, [i18n.language]);
+
   return (
     <BrowserRouter>
       <Routes>

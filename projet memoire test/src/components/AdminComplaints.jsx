@@ -282,7 +282,8 @@ export default function AdminComplaints() {
               </div>
               
               <div className="flex-1 overflow-y-auto bg-slate-50/50 p-6 space-y-6">
-                  {/* Info Cards *                   <div className="grid grid-cols-2 gap-4">
+                  {/* Info Cards */}
+                  <div className="grid grid-cols-2 gap-4">
                     <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
                       <p className="text-[10px] font-bold text-slate-400 uppercase mb-1">Subject</p>
                       <p className="text-sm font-bold text-slate-700">{selected.subject}</p>

@@ -3,6 +3,8 @@ import { useNavigate } from 'react-router-dom';
 import axios from 'axios';
 import NotificationDropdown from './NotificationDropdown';
 import ChatWidget from './ChatWidget';
+import LanguageSwitcher from './LanguageSwitcher';
+import { useTranslation } from 'react-i18next';
 import BuyerStockPurchases from './BuyerStockPurchases';
 import { LineChart, Line, AreaChart, Area, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip as RechartsTooltip, ResponsiveContainer, Legend, Cell } from 'recharts';
 import { getComplaints, createComplaint } from '../services/api';
@@ -22,8 +24,10 @@ const statusConfig = {
 };
 
 export default function BuyerDashboard() {
+  const { t, i18n } = useTranslation();
   const navigate = useNavigate();
   const fileInputRef = useRef(null);
+  const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
 
   const [activeSection, setActiveSection] = useState('dashboard');
   const [profilePic, setProfilePic] = useState('https://via.placeholder.com/150');
@@ -324,7 +328,7 @@ export default function BuyerDashboard() {
       <div className="min-h-screen flex items-center justify-center bg-gray-50">
         <div className="flex flex-col items-center gap-4">
           <div className="w-10 h-10 border-4 border-primary/20 border-t-primary rounded-full animate-spin"></div>
-          <p className="text-on-surface-variant font-bold">Loading Dashboard...</p>
+          <p className="text-on-surface-variant font-bold">{t('loading_dashboard', "Loading Dashboard...")}</p>
         </div>
       </div>
     );
@@ -334,76 +338,110 @@ export default function BuyerDashboard() {
     <div className="bg-surface-container-lowest text-on-surface antialiased font-sans min-h-screen">
       <div className="flex min-h-screen relative">
 
+        {/* ── Mobile Sidebar Overlay ── */}
+        {isMobileSidebarOpen && (
+          <div 
+            className="fixed inset-0 bg-black/50 z-[60] lg:hidden backdrop-blur-sm animate-in fade-in duration-300"
+            onClick={() => setIsMobileSidebarOpen(false)}
+          />
+        )}
+
         {/* ── Sidebar ── */}
-        <aside className="hidden md:flex w-64 bg-surface border-r border-outline-variant/30 flex-col fixed h-full z-50">
-          <div className="p-6 flex items-center gap-3 cursor-pointer hover:opacity-80 transition-opacity" onClick={() => navigate('/home')}>
-            <div className="bg-primary p-2 rounded-lg text-white flex items-center justify-center">
-              <span className="material-symbols-outlined text-2xl" style={{ fontVariationSettings: "'FILL' 1" }}>agriculture</span>
+        <aside className={`
+          fixed lg:sticky top-0 h-screen z-[70] transition-transform duration-300 ease-in-out
+          ${isMobileSidebarOpen ? 'translate-x-0' : (i18n.language === 'ar' ? 'translate-x-full' : '-translate-x-full')}
+          lg:translate-x-0 w-72 bg-surface flex flex-col
+          ${i18n.language === 'ar' ? 'right-0 border-l' : 'left-0 border-r'} border-outline-variant/30
+        `}>
+          <div className="p-6 flex items-center justify-between">
+            <div className="flex items-center gap-3 cursor-pointer hover:opacity-80 transition-opacity" onClick={() => navigate('/home')}>
+              <div className="bg-primary p-2.5 rounded-xl text-white flex items-center justify-center shadow-lg shadow-primary/20">
+                <span className="material-symbols-outlined text-2xl" style={{ fontVariationSettings: "'FILL' 1" }}>agriculture</span>
+              </div>
+              <h2 className="text-primary text-2xl font-black tracking-tighter">AgriGov</h2>
             </div>
-            <h2 className="text-primary text-xl font-bold tracking-tight">AgriGov</h2>
+            <button className="lg:hidden p-2 text-on-surface-variant hover:bg-surface-container rounded-full" onClick={() => setIsMobileSidebarOpen(false)}>
+              <span className="material-symbols-outlined">close</span>
+            </button>
           </div>
 
-          <nav className="flex-1 px-4 space-y-2 mt-4">
+          <nav className="flex-1 px-4 space-y-1.5 mt-4 overflow-y-auto custom-scrollbar">
             {navItems.map(item => (
               <div
                 key={item.key}
-                onClick={() => setActiveSection(item.key)}
-                className={`flex items-center gap-3 px-4 py-3 rounded-lg cursor-pointer font-medium transition-colors ${activeSection === item.key
-                  ? 'bg-primary text-white shadow-md shadow-primary/20'
+                onClick={() => {
+                  setActiveSection(item.key);
+                  setIsMobileSidebarOpen(false);
+                }}
+                className={`flex items-center gap-4 px-5 py-3.5 rounded-2xl cursor-pointer font-bold transition-all group ${activeSection === item.key
+                  ? 'bg-primary text-white shadow-xl shadow-primary/20 scale-[1.02]'
                   : 'text-on-surface-variant hover:bg-surface-container-high'
                   }`}
               >
-                <span className="material-symbols-outlined" style={activeSection === item.key ? { fontVariationSettings: "'FILL' 1" } : {}}>{item.icon}</span>
-                <span>{item.label}</span>
+                <span className={`material-symbols-outlined transition-transform group-hover:scale-110 ${activeSection === item.key ? 'fill-1' : ''}`} style={activeSection === item.key ? { fontVariationSettings: "'FILL' 1" } : {}}>{item.icon}</span>
+                <span className="flex-1">{t(item.key)}</span>
+                {activeSection === item.key && <div className="w-1.5 h-1.5 rounded-full bg-white animate-pulse"></div>}
               </div>
             ))}
           </nav>
 
           {/* Sidebar user mini-card */}
-          <div className="p-4 border-t border-outline-variant/30 space-y-3">
+          <div className="p-6 border-t border-outline-variant/30 space-y-4">
             <button
               onClick={() => navigate('/home')}
-              className="w-full flex items-center justify-center gap-2 py-3 px-4 rounded-xl border border-primary/20 text-primary font-bold text-sm hover:bg-primary/5 transition-all group"
+              className="w-full h-12 flex items-center justify-center gap-2 rounded-2xl border-2 border-primary/20 text-primary font-black text-sm hover:bg-primary/5 transition-all group active:scale-95"
             >
-              <span className="material-symbols-outlined text-lg group-hover:-translate-x-1 transition-transform">arrow_back</span>
-              Back to Shopping
+              <span className={`material-symbols-outlined text-lg ${i18n.language === 'ar' ? 'group-hover:translate-x-1' : 'group-hover:-translate-x-1'} transition-transform`}>{i18n.language === 'ar' ? 'arrow_forward' : 'arrow_back'}</span>
+              {t('back_to_shopping')}
             </button>
 
-            <div className="flex items-center gap-3 p-2 bg-surface-container rounded-xl">
-              <div className="w-10 h-10 rounded-full bg-center bg-cover border border-outline-variant/50" style={{ backgroundImage: `url("${profilePic}")` }}></div>
+            <div className="flex items-center gap-4 p-3 bg-surface-container-low rounded-[1.5rem] border border-outline-variant/20 shadow-sm">
+              <div className="w-12 h-12 rounded-2xl bg-center bg-cover border border-outline-variant/50 shadow-inner shrink-0" style={{ backgroundImage: `url("${profilePic}")` }}></div>
               <div className="flex-1 overflow-hidden">
-                <p className="text-sm font-bold truncate text-on-surface">{profile.full_name || 'Buyer'}</p>
-                <p className="text-xs text-on-surface-variant truncate">Buyer Account</p>
+                <p className="text-sm font-black truncate text-on-surface">{profile.full_name || 'Buyer'}</p>
+                <p className="text-[11px] text-on-surface-variant truncate font-bold opacity-60 uppercase tracking-widest">{t('buyer_account', "Buyer Account")}</p>
               </div>
             </div>
           </div>
         </aside>
 
         {/* ── Main Body ── */}
-        <main className="flex-1 md:ml-64 flex flex-col min-h-screen">
+        <main className={`flex-1 flex flex-col min-h-screen w-full relative`}>
 
           {/* Top Header */}
-          <header className="h-16 bg-surface border-b border-outline-variant/30 px-4 md:px-8 flex items-center justify-between sticky top-0 z-40">
-            <div className="md:hidden flex items-center gap-2 text-primary font-bold text-lg">
-              <span className="material-symbols-outlined" style={{ fontVariationSettings: "'FILL' 1" }}>agriculture</span>
-            </div>
-            <div className="flex-1 max-w-md hidden sm:block">
-              <div className="relative group">
-                <span className="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-on-surface-variant group-focus-within:text-primary transition-colors">search</span>
-                <input className="w-full bg-surface-container-lowest border border-outline-variant/50 rounded-xl pl-10 pr-4 py-2 text-sm focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all outline-none" placeholder="Search data, reports, or products..." type="text" />
+          <header className="h-18 bg-surface/80 backdrop-blur-md border-b border-outline-variant/30 px-4 md:px-8 flex items-center justify-between sticky top-0 z-40">
+            <div className="flex items-center gap-4 lg:hidden">
+              <button 
+                onClick={() => setIsMobileSidebarOpen(true)}
+                className="w-11 h-11 flex items-center justify-center rounded-xl bg-surface-container-high text-on-surface hover:bg-primary/10 hover:text-primary transition-all active:scale-90"
+              >
+                <span className="material-symbols-outlined font-black">menu</span>
+              </button>
+              <div className="flex items-center gap-2 text-primary font-black text-xl tracking-tighter">
+                <span className="material-symbols-outlined" style={{ fontVariationSettings: "'FILL' 1" }}>agriculture</span>
+                <span className="hidden sm:inline">AgriGov</span>
               </div>
             </div>
-            <div className="flex items-center gap-4 ml-auto">
-              <div className="hidden sm:flex items-center gap-4 mr-2">
-                <button className="w-10 h-10 flex items-center justify-center rounded-full hover:bg-surface-container transition-colors text-on-surface-variant">
+
+            <div className="flex-1 max-w-md hidden lg:block">
+              <div className="relative group">
+                <span className="material-symbols-outlined absolute left-4 top-1/2 -translate-y-1/2 text-on-surface-variant group-focus-within:text-primary transition-colors">search</span>
+                <input className="w-full bg-surface-container-lowest border-2 border-outline-variant/30 rounded-2xl pl-12 pr-4 py-2.5 text-sm font-medium focus:ring-4 focus:ring-primary/5 focus:border-primary transition-all outline-none" placeholder={t('search')} type="text" />
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2 sm:gap-4 ml-auto">
+              <LanguageSwitcher />
+              <div className="hidden sm:flex items-center gap-2">
+                <button className="w-11 h-11 flex items-center justify-center rounded-2xl hover:bg-surface-container transition-colors text-on-surface-variant active:scale-95">
                   <span className="material-symbols-outlined">help</span>
                 </button>
+                <NotificationDropdown role="buyer" />
               </div>
-              <NotificationDropdown role="buyer" />
-              <div className="h-8 w-px bg-outline-variant/30 mx-2 hidden sm:block"></div>
-              <button onClick={() => navigate('/login')} className="flex items-center gap-2 text-red-600 hover:bg-red-50 px-3 py-2 rounded-lg transition-colors text-sm font-semibold">
-                <span className="material-symbols-outlined text-lg">logout</span>
-                <span className="hidden sm:inline">Logout</span>
+              <div className="h-10 w-px bg-outline-variant/30 mx-1 hidden sm:block"></div>
+              <button onClick={() => navigate('/login')} className="flex items-center gap-2 text-red-600 hover:bg-red-50 px-4 h-11 rounded-2xl transition-all active:scale-95 group">
+                <span className="material-symbols-outlined text-xl group-hover:rotate-180 transition-transform duration-500">logout</span>
+                <span className="hidden xl:inline font-bold text-sm">{t('logout')}</span>
               </button>
             </div>
           </header>
@@ -420,10 +458,10 @@ export default function BuyerDashboard() {
                 <div className="flex flex-col md:flex-row md:items-center justify-between gap-6 px-2">
                   <div className="space-y-1">
                     <h1 className="text-3xl font-black text-on-surface tracking-tight leading-none flex items-center gap-3">
-                      Dashboard Analytics
-                      <span className="text-xs bg-primary/10 text-primary px-2 py-0.5 rounded-full font-black uppercase tracking-widest">Live</span>
+                      {t('dashboard')}
+                      <span className="text-xs bg-primary/10 text-primary px-2 py-0.5 rounded-full font-black uppercase tracking-widest">{t('live')}</span>
                     </h1>
-                    <p className="text-on-surface-variant font-medium opacity-70">Welcome back, {profile.full_name?.split(' ')[0] || 'User'}. Here's your account overview.</p>
+                    <p className="text-on-surface-variant font-medium opacity-70">{t('welcome')}, {profile.full_name?.split(' ')[0] || 'User'}. {t('account_overview', "Here's your account overview.")}</p>
                   </div>
                   <div className="flex items-center gap-4">
                     <div className="flex items-center gap-2 px-5 py-2.5 bg-surface rounded-2xl border border-outline-variant/30 text-[11px] font-black text-on-surface-variant shadow-sm">
@@ -436,20 +474,20 @@ export default function BuyerDashboard() {
                 {/* ── Stats Cards Row (4 Cards) ── */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
                   {[
-                    { label: 'Total Orders', value: stats.total_orders, icon: 'shopping_cart', color: 'blue', trend: '+12%', trendColor: 'text-green-500' },
-                    { label: 'Total Spending', value: `${stats.total_spent.toLocaleString()} DA`, icon: 'payments', color: 'emerald', trend: 'Monthly', trendColor: 'text-blue-500' },
-                    { label: 'Market Products', value: stats.market_products_count, icon: 'storefront', color: 'amber', trend: 'Live', trendColor: 'text-amber-500' },
-                    { label: 'Active Complaints', value: complaintsList.filter(c => c.status !== 'Resolved').length, icon: 'report_gmailerrorred', color: 'red', trend: 'Action Required', trendColor: 'text-red-500' },
+                    { label: 'total_orders', value: stats.total_orders, icon: 'shopping_cart', color: 'blue', trend: '+12%', trendColor: 'text-green-500' },
+                    { label: 'total_spending', value: `${stats.total_spent.toLocaleString()} DA`, icon: 'payments', color: 'emerald', trend: 'monthly', trendColor: 'text-blue-500' },
+                    { label: 'market_products', value: stats.market_products_count, icon: 'storefront', color: 'amber', trend: 'live', trendColor: 'text-amber-500' },
+                    { label: 'active_complaints', value: complaintsList.filter(c => c.status !== 'Resolved').length, icon: 'report_gmailerrorred', color: 'red', trend: 'action_required', trendColor: 'text-red-500' },
                   ].map((s, idx) => (
                     <div key={idx} className="bg-surface p-8 rounded-[2rem] border border-outline-variant/20 shadow-sm hover:shadow-md transition-all group flex flex-col justify-between h-48">
                       <div className="flex justify-between items-start">
                         <div className={`w-14 h-14 bg-${s.color}-500/10 text-${s.color}-600 rounded-2xl flex items-center justify-center group-hover:scale-110 transition-transform`}>
                           <span className="material-symbols-outlined text-3xl font-black">{s.icon}</span>
                         </div>
-                        <span className={`text-[10px] font-black uppercase tracking-widest ${s.trendColor}`}>{s.trend}</span>
+                        <span className={`text-[10px] font-black uppercase tracking-widest ${s.trendColor}`}>{s.trend.startsWith('+') ? s.trend : t(s.trend)}</span>
                       </div>
                       <div>
-                        <p className="text-xs font-bold text-on-surface-variant opacity-60 uppercase tracking-widest">{s.label}</p>
+                        <p className="text-xs font-bold text-on-surface-variant opacity-60 uppercase tracking-widest">{t(s.label)}</p>
                         <h3 className="text-3xl font-black text-on-surface mt-1">{s.value}</h3>
                       </div>
                     </div>
@@ -459,13 +497,13 @@ export default function BuyerDashboard() {
                 {/* ── Quick Actions (3 Buttons) ── */}
                 <div className="flex items-center gap-3 px-2">
                   <span className="material-symbols-outlined text-primary">bolt</span>
-                  <h2 className="font-black text-on-surface uppercase tracking-widest text-sm">Quick Actions</h2>
+                  <h2 className="font-black text-on-surface uppercase tracking-widest text-sm">{t('quick_actions')}</h2>
                 </div>
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
                   {[
-                    { label: 'Browse Market', icon: 'storefront', action: () => navigate('/home') },
-                    { label: 'Manage Profile', icon: 'person', action: () => setActiveSection('profile') },
-                    { label: 'View Complaints', icon: 'report_gmailerrorred', action: () => setActiveSection('complaints') },
+                    { label: 'browse_market', icon: 'storefront', action: () => navigate('/home') },
+                    { label: 'manage_profile', icon: 'person', action: () => setActiveSection('profile') },
+                    { label: 'view_complaints', icon: 'report_gmailerrorred', action: () => setActiveSection('complaints') },
                   ].map((btn, idx) => (
                     <button 
                       key={idx}
@@ -475,7 +513,7 @@ export default function BuyerDashboard() {
                       <div className="w-10 h-10 rounded-xl bg-surface-container-high flex items-center justify-center text-on-surface-variant group-hover:bg-primary group-hover:text-white transition-all">
                         <span className="material-symbols-outlined text-xl">{btn.icon}</span>
                       </div>
-                      <span className="font-bold text-on-surface">{btn.label}</span>
+                      <span className="font-bold text-on-surface">{t(btn.label)}</span>
                     </button>
                   ))}
                 </div>
@@ -487,10 +525,10 @@ export default function BuyerDashboard() {
                     <div className="flex items-center justify-between">
                       <div>
                         <h2 className="text-xl font-black text-on-surface flex items-center gap-3 tracking-tight">
-                          Spending Behavior
-                          <span className="text-[10px] bg-blue-100 text-blue-600 px-2 py-0.5 rounded-full uppercase">Analytics</span>
+                          {t('spending_behavior')}
+                          <span className="text-[10px] bg-blue-100 text-blue-600 px-2 py-0.5 rounded-full uppercase">{t('analytics')}</span>
                         </h2>
-                        <p className="text-xs text-on-surface-variant font-medium mt-1">Transaction history and spending trends over time.</p>
+                        <p className="text-xs text-on-surface-variant font-medium mt-1">{t('spending_behavior_desc')}</p>
                       </div>
                       <div className="flex gap-2">
                         <span className="size-3 rounded-full bg-blue-500 shadow-lg shadow-blue-500/30"></span>
@@ -1201,6 +1239,28 @@ export default function BuyerDashboard() {
             </div>
             <p className="text-on-surface-variant text-sm">© 2026 AgriGov Management System. All rights reserved.</p>
           </footer>
+          
+
+          {/* ── Bottom Navigation (Mobile Only) ── */}
+          <nav className="lg:hidden fixed bottom-0 left-0 right-0 bg-surface/90 backdrop-blur-lg border-t border-outline-variant/30 px-6 py-3 flex items-center justify-between z-50">
+            {[
+              { key: 'dashboard', icon: 'dashboard', label: 'Home' },
+              { key: 'orders', icon: 'receipt_long', label: 'Orders' },
+              { key: 'stock', icon: 'inventory', label: 'Stock' },
+              { key: 'complaints', icon: 'report_gmailerrorred', label: 'Support' },
+            ].map(item => (
+              <button
+                key={item.key}
+                onClick={() => setActiveSection(item.key)}
+                className={`flex flex-col items-center gap-1 transition-all ${activeSection === item.key ? 'text-primary scale-110' : 'text-on-surface-variant'}`}
+              >
+                <span className={`material-symbols-outlined text-2xl ${activeSection === item.key ? 'fill-1' : ''}`} style={activeSection === item.key ? { fontVariationSettings: "'FILL' 1" } : {}}>
+                  {item.icon}
+                </span>
+                <span className="text-[10px] font-black uppercase tracking-tighter">{item.label}</span>
+              </button>
+            ))}
+          </nav>
         </main>
       </div>
 
@@ -1552,6 +1612,27 @@ export default function BuyerDashboard() {
       )}
 
       <ChatWidget role="BUYER" />
+
+      {/* ── Bottom Navigation (Mobile Only) ── */}
+      <nav className="lg:hidden fixed bottom-0 left-0 right-0 bg-surface/90 backdrop-blur-lg border-t border-outline-variant/30 px-6 py-3 flex items-center justify-between z-[100]">
+        {[
+          { key: 'dashboard', icon: 'dashboard', label: 'Home' },
+          { key: 'orders', icon: 'receipt_long', label: 'Orders' },
+          { key: 'stock', icon: 'inventory', label: 'Stock' },
+          { key: 'complaints', icon: 'report_gmailerrorred', label: 'Support' },
+        ].map(item => (
+          <button
+            key={item.key}
+            onClick={() => setActiveSection(item.key)}
+            className={`flex flex-col items-center gap-1 transition-all ${activeSection === item.key ? 'text-primary scale-110' : 'text-on-surface-variant'}`}
+          >
+            <span className={`material-symbols-outlined text-2xl ${activeSection === item.key ? 'fill-1' : ''}`} style={activeSection === item.key ? { fontVariationSettings: "'FILL' 1" } : {}}>
+              {item.icon}
+            </span>
+            <span className="text-[10px] font-black uppercase tracking-tighter">{t(item.key)}</span>
+          </button>
+        ))}
+      </nav>
 
     </div>
   );

@@ -2,6 +2,8 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import NotificationDropdown from './NotificationDropdown';
 import ChatWidget from './ChatWidget';
+import LanguageSwitcher from './LanguageSwitcher';
+import { useTranslation } from 'react-i18next';
 import FarmerFinance from './FarmerFinance';
 import { LineChart, Line, AreaChart, Area, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip as RechartsTooltip, ResponsiveContainer, Legend, Cell, PieChart, Pie } from 'recharts';
 import { getComplaints, createComplaint } from '../services/api';
@@ -26,8 +28,10 @@ const COLORS = [
 ];
 
 export default function FarmerDashboard() {
+  const { t, i18n } = useTranslation();
   const navigate = useNavigate();
   const token = localStorage.getItem('token');
+  const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
   
   // Modal state
   const [showComplaintModal, setShowComplaintModal] = useState(false);
@@ -579,73 +583,106 @@ export default function FarmerDashboard() {
     <div className="bg-surface-container-lowest text-on-surface antialiased font-sans min-h-screen">
       <div className="flex min-h-screen relative">
         
+        {/* ── Mobile Sidebar Overlay ── */}
+        {isMobileSidebarOpen && (
+          <div 
+            className="fixed inset-0 bg-black/50 z-[60] lg:hidden backdrop-blur-sm animate-in fade-in duration-300"
+            onClick={() => setIsMobileSidebarOpen(false)}
+          />
+        )}
+
         {/* --- Sidebar --- */}
-        <aside className="hidden md:flex w-64 bg-surface border-r border-outline-variant/30 flex-col fixed h-full z-50">
-          <div className="p-6 flex items-center gap-3 cursor-pointer hover:opacity-80 transition-opacity" onClick={() => navigate('/home')}>
-            <div className="bg-primary p-2 rounded-lg text-white flex items-center justify-center">
-              <span className="material-symbols-outlined text-2xl" style={{ fontVariationSettings: "'FILL' 1" }}>agriculture</span>
+        <aside className={`
+          fixed lg:sticky top-0 h-screen z-[70] transition-transform duration-300 ease-in-out
+          ${isMobileSidebarOpen ? 'translate-x-0' : (i18n.language === 'ar' ? 'translate-x-full' : '-translate-x-full')}
+          lg:translate-x-0 w-72 bg-surface flex flex-col
+          ${i18n.language === 'ar' ? 'right-0 border-l' : 'left-0 border-r'} border-outline-variant/30
+        `}>
+          <div className="p-6 flex items-center justify-between">
+            <div className="flex items-center gap-3 cursor-pointer hover:opacity-80 transition-opacity" onClick={() => navigate('/home')}>
+              <div className="bg-primary p-2.5 rounded-xl text-white flex items-center justify-center shadow-lg shadow-primary/20">
+                <span className="material-symbols-outlined text-2xl" style={{ fontVariationSettings: "'FILL' 1" }}>agriculture</span>
+              </div>
+              <h2 className="text-primary text-2xl font-black tracking-tighter">AgriGov</h2>
             </div>
-            <h2 className="text-primary text-xl font-bold tracking-tight">AgriGov</h2>
+            <button className="lg:hidden p-2 text-on-surface-variant hover:bg-surface-container rounded-full" onClick={() => setIsMobileSidebarOpen(false)}>
+              <span className="material-symbols-outlined">close</span>
+            </button>
           </div>
 
-          <nav className="flex-1 px-4 space-y-2 mt-4">
-            <div onClick={() => setActiveSection('dashboard')} className={`flex items-center gap-3 px-4 py-3 rounded-lg cursor-pointer font-medium transition-colors ${activeSection === 'dashboard' ? 'bg-primary text-on-primary shadow-md shadow-primary/20' : 'text-on-surface-variant hover:bg-surface-container-high'}`}>
-              <span className="material-symbols-outlined">dashboard</span>
-              <span>Dashboard</span>
+          <nav className="flex-1 px-4 space-y-1.5 mt-4 overflow-y-auto custom-scrollbar">
+            <div onClick={() => { setActiveSection('dashboard'); setIsMobileSidebarOpen(false); }} className={`flex items-center gap-4 px-5 py-3.5 rounded-2xl cursor-pointer font-bold transition-all group ${activeSection === 'dashboard' ? 'bg-primary text-white shadow-xl shadow-primary/20 scale-[1.02]' : 'text-on-surface-variant hover:bg-surface-container-high'}`}>
+              <span className={`material-symbols-outlined transition-transform group-hover:scale-110 ${activeSection === 'dashboard' ? 'fill-1' : ''}`}>dashboard</span>
+              <span>{t('dashboard')}</span>
             </div>
-            <div onClick={() => navigate('/farmer/profile')} className="flex items-center gap-3 px-4 py-3 rounded-lg text-on-surface-variant hover:bg-surface-container-high transition-colors cursor-pointer font-medium">
-              <span className="material-symbols-outlined" style={{ fontVariationSettings: "'FILL' 1" }}>person</span>
-              <span>My Profile</span>
+            <div onClick={() => { navigate('/farmer/profile'); setIsMobileSidebarOpen(false); }} className="flex items-center gap-4 px-5 py-3.5 rounded-2xl text-on-surface-variant hover:bg-surface-container-high transition-all cursor-pointer font-bold group">
+              <span className="material-symbols-outlined transition-transform group-hover:scale-110" style={{ fontVariationSettings: "'FILL' 1" }}>person</span>
+              <span>{t('profile')}</span>
             </div>
-            <div onClick={() => setActiveSection('products')} className={`flex items-center gap-3 px-4 py-3 rounded-lg cursor-pointer font-medium transition-colors ${activeSection === 'products' ? 'bg-primary text-on-primary shadow-md shadow-primary/20' : 'text-on-surface-variant hover:bg-surface-container-high'}`}>
-              <span className="material-symbols-outlined">inventory_2</span>
-              <span>My Products</span>
+            <div onClick={() => { setActiveSection('products'); setIsMobileSidebarOpen(false); }} className={`flex items-center gap-4 px-5 py-3.5 rounded-2xl cursor-pointer font-bold transition-all group ${activeSection === 'products' ? 'bg-primary text-white shadow-xl shadow-primary/20 scale-[1.02]' : 'text-on-surface-variant hover:bg-surface-container-high'}`}>
+              <span className={`material-symbols-outlined transition-transform group-hover:scale-110 ${activeSection === 'products' ? 'fill-1' : ''}`}>inventory_2</span>
+              <span>{t('products')}</span>
             </div>
-            <div onClick={() => setActiveSection('orders')} className={`flex items-center gap-3 px-4 py-3 rounded-lg cursor-pointer font-medium transition-colors ${activeSection === 'orders' ? 'bg-primary text-on-primary shadow-md shadow-primary/20' : 'text-on-surface-variant hover:bg-surface-container-high'}`}>
-              <span className="material-symbols-outlined">receipt_long</span>
-              <span>Orders</span>
+            <div onClick={() => { setActiveSection('finance'); setIsMobileSidebarOpen(false); }} className={`flex items-center gap-4 px-5 py-3.5 rounded-2xl cursor-pointer font-bold transition-all group ${activeSection === 'finance' ? 'bg-primary text-white shadow-xl shadow-primary/20 scale-[1.02]' : 'text-on-surface-variant hover:bg-surface-container-high'}`}>
+              <span className={`material-symbols-outlined transition-transform group-hover:scale-110 ${activeSection === 'finance' ? 'fill-1' : ''}`}>payments</span>
+              <span>{t('finance')}</span>
             </div>
-            <div onClick={() => setActiveSection('finance')} className={`flex items-center gap-3 px-4 py-3 rounded-lg cursor-pointer font-medium transition-colors ${activeSection === 'finance' ? 'bg-primary text-on-primary shadow-md shadow-primary/20' : 'text-on-surface-variant hover:bg-surface-container-high'}`}>
-              <span className="material-symbols-outlined">analytics</span>
-              <span>Finance & Analytics</span>
-            </div>
-            <div onClick={() => setActiveSection('complaints')} className={`flex items-center gap-3 px-4 py-3 rounded-lg cursor-pointer font-medium transition-colors ${activeSection === 'complaints' ? 'bg-primary text-on-primary shadow-md shadow-primary/20' : 'text-on-surface-variant hover:bg-surface-container-high'}`}>
-              <span className="material-symbols-outlined">report_gmailerrorred</span>
-              <span>Complaints & Reports</span>
+            <div onClick={() => { setShowComplaintModal(true); setIsMobileSidebarOpen(false); }} className="flex items-center gap-4 px-5 py-3.5 rounded-2xl text-on-surface-variant hover:bg-surface-container-high transition-all cursor-pointer font-bold group">
+              <span className="material-symbols-outlined transition-transform group-hover:scale-110">report_problem</span>
+              <span>{t('complaints')}</span>
             </div>
           </nav>
-          
-          <div className="p-4 border-t border-outline-variant/30">
-            <div className="flex items-center gap-3 p-3 bg-surface-container-low rounded-2xl border border-outline-variant/20 shadow-sm">
-              <div className="w-11 h-11 rounded-full bg-primary/20 flex items-center justify-center text-primary font-bold shadow-inner shrink-0 overflow-hidden bg-center bg-cover"
-                   style={profile.photo ? { backgroundImage: `url("${profile.photo}")` } : {}}>
-                {!profile.photo && (profile.full_name?.charAt(0).toUpperCase() || 'F')}
+
+          <div className="p-6 border-t border-outline-variant/30">
+            <div className="flex items-center gap-4 p-3 bg-surface-container-low rounded-[1.5rem] border border-outline-variant/20 shadow-sm">
+              <div className="w-12 h-12 rounded-2xl bg-primary/20 flex items-center justify-center text-primary font-black text-xl shadow-inner shrink-0 overflow-hidden">
+                {profile.photo ? (
+                  <img src={profile.photo} alt="Profile" className="w-full h-full object-cover" />
+                ) : (
+                  profile.full_name?.charAt(0).toUpperCase() || 'F'
+                )}
               </div>
               <div className="flex-1 overflow-hidden">
-                <p className="text-sm font-black truncate text-on-surface leading-tight">{profile.full_name}</p>
-                <p className="text-[11px] text-on-surface-variant truncate opacity-80">Farmer Account</p>
+                <p className="text-sm font-black truncate text-on-surface">{profile.full_name || 'Farmer'}</p>
+                <p className="text-[11px] text-on-surface-variant truncate font-bold opacity-60 uppercase tracking-widest">{t('farmer_account', 'Farmer Account')}</p>
               </div>
             </div>
           </div>
         </aside>
 
         {/* --- Main Content --- */}
-        <main className="flex-1 md:ml-64 flex flex-col min-h-screen relative">
+        <main className="flex-1 flex flex-col min-h-screen w-full relative">
           
-          <header className="h-16 bg-surface border-b border-outline-variant/30 px-4 md:px-8 flex items-center justify-between sticky top-0 z-40">
-            <div className="flex-1 max-w-md hidden sm:block">
-              <div className="relative group">
-                <span className="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-on-surface-variant group-focus-within:text-primary transition-colors">search</span>
-                <input className="w-full bg-surface-container-lowest border border-outline-variant/50 rounded-xl pl-10 pr-4 py-2 text-sm focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all outline-none" placeholder="Search..." type="text" />
+          <header className="h-18 bg-surface/80 backdrop-blur-md border-b border-outline-variant/30 px-4 md:px-8 flex items-center justify-between sticky top-0 z-40">
+            <div className="flex items-center gap-4 lg:hidden">
+              <button 
+                onClick={() => setIsMobileSidebarOpen(true)}
+                className="w-11 h-11 flex items-center justify-center rounded-xl bg-surface-container-high text-on-surface hover:bg-primary/10 hover:text-primary transition-all active:scale-90"
+              >
+                <span className="material-symbols-outlined font-black">menu</span>
+              </button>
+              <div className="flex items-center gap-2 text-primary font-black text-xl tracking-tighter">
+                <span className="material-symbols-outlined" style={{ fontVariationSettings: "'FILL' 1" }}>agriculture</span>
+                <span className="hidden sm:inline">AgriGov</span>
               </div>
             </div>
-            
-            <div className="flex items-center gap-4 ml-auto">
-              <NotificationDropdown role="farmer" />
-              <div className="h-8 w-px bg-outline-variant/30 mx-2 hidden sm:block"></div>
-              <button onClick={handleLogout} className="flex items-center gap-2 text-red-600 hover:bg-red-50 px-3 py-2 rounded-lg transition-colors text-sm font-bold cursor-pointer">
-                <span className="material-symbols-outlined text-lg">logout</span>
-                <span className="hidden sm:inline">Logout</span>
+
+            <div className="flex-1 max-w-md hidden lg:block">
+              <div className="relative group">
+                <span className="material-symbols-outlined absolute left-4 top-1/2 -translate-y-1/2 text-on-surface-variant group-focus-within:text-primary transition-colors">search</span>
+                <input className="w-full bg-surface-container-lowest border-2 border-outline-variant/30 rounded-2xl pl-12 pr-4 py-2.5 text-sm font-medium focus:ring-4 focus:ring-primary/5 focus:border-primary transition-all outline-none" placeholder={t('search')} type="text" />
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2 sm:gap-4 ml-auto">
+              <LanguageSwitcher />
+              <div className="hidden sm:flex items-center gap-2">
+                <NotificationDropdown role="farmer" />
+              </div>
+              <div className="h-10 w-px bg-outline-variant/30 mx-1 hidden sm:block"></div>
+              <button onClick={() => { clearAuth(); navigate('/login'); }} className="flex items-center gap-2 text-red-600 hover:bg-red-50 px-4 h-11 rounded-2xl transition-all active:scale-95 group">
+                <span className="material-symbols-outlined text-xl group-hover:rotate-180 transition-transform duration-500">logout</span>
+                <span className="hidden xl:inline font-bold text-sm">{t('logout')}</span>
               </button>
             </div>
           </header>
@@ -655,7 +692,7 @@ export default function FarmerDashboard() {
             {/* Welcome Banner */}
             <div className="relative overflow-hidden rounded-2xl bg-primary/10 p-8 mb-8 border border-primary/20 flex flex-col md:flex-row justify-between items-center gap-6">
                <div className="relative z-10 w-full text-center md:text-left">
-                  <h1 className="text-on-surface text-2xl md:text-3xl font-black mb-2">Welcome back, {profile.full_name?.split(' ')[0] || 'Farmer'}!</h1>
+                  <h1 className="text-on-surface text-2xl md:text-3xl font-black mb-2">{t('welcome')}, {profile.full_name?.split(' ')[0] || 'Farmer'}!</h1>
                   <div className="flex items-center justify-center md:justify-start gap-2 text-primary font-medium">
                      <span className="material-symbols-outlined text-lg">calendar_today</span>
                      <span>{new Date().toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}</span>
@@ -668,7 +705,7 @@ export default function FarmerDashboard() {
                   </div>
                   <button onClick={() => setShowComplaintModal(true)} className="px-6 py-3 bg-red-600/10 text-red-700 border border-red-200/50 font-bold rounded-xl hover:bg-red-600/20 transition-all flex items-center gap-2 cursor-pointer">
                      <span className="material-symbols-outlined text-[20px]">report_problem</span>
-                     Send Complaint
+                     {t('submit_complaint')}
                   </button>
                </div>
             </div>
@@ -679,7 +716,7 @@ export default function FarmerDashboard() {
                   <div className="p-3 bg-blue-100 text-blue-600 rounded-xl w-fit mb-4">
                      <span className="material-symbols-outlined">inventory</span>
                   </div>
-                  <p className="text-on-surface-variant text-sm font-bold uppercase mb-1">Total Products</p>
+                  <p className="text-on-surface-variant text-sm font-bold uppercase mb-1">{t('active_products')}</p>
                   <h3 className="text-3xl font-black text-on-surface">{stats.totalProducts}</h3>
                </div>
 
@@ -687,7 +724,7 @@ export default function FarmerDashboard() {
                   <div className="p-3 bg-amber-100 text-amber-600 rounded-xl w-fit mb-4">
                      <span className="material-symbols-outlined">receipt_long</span>
                   </div>
-                  <p className="text-on-surface-variant text-sm font-bold uppercase mb-1">Total Orders</p>
+                  <p className="text-on-surface-variant text-sm font-bold uppercase mb-1">{t('orders')}</p>
                   <h3 className="text-3xl font-black text-on-surface">{stats.totalOrders}</h3>
                </div>
                
@@ -703,7 +740,7 @@ export default function FarmerDashboard() {
                   <div className="p-3 bg-purple-100 text-purple-600 rounded-xl w-fit mb-4">
                      <span className="material-symbols-outlined">payments</span>
                   </div>
-                  <p className="text-on-surface-variant text-sm font-bold uppercase mb-1">Total Revenue</p>
+                  <p className="text-on-surface-variant text-sm font-bold uppercase mb-1">{t('revenue')}</p>
                   <h3 className="text-3xl font-black text-on-surface">{stats.totalRevenue}</h3>
                </div>
             </div>
@@ -717,7 +754,7 @@ export default function FarmerDashboard() {
                      <span className="material-symbols-outlined text-primary">trending_up</span>
                      Revenue Trends (6 Months)
                   </h2>
-                  <div className="h-64 w-full">
+                  <div className="h-64 min-h-[256px] w-full">
                      <ResponsiveContainer width="100%" height="100%">
                         <AreaChart data={revenueData} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
                            <defs>
@@ -741,7 +778,7 @@ export default function FarmerDashboard() {
                      <span className="material-symbols-outlined text-primary">donut_large</span>
                      Livestock Distribution
                   </h2>
-                  <div className="h-64 w-full flex items-center justify-center">
+                  <div className="h-64 min-h-[256px] w-full flex items-center justify-center">
                      <ResponsiveContainer width="100%" height="100%">
                         <PieChart>
                            <Pie
@@ -775,7 +812,7 @@ export default function FarmerDashboard() {
                      <span className="material-symbols-outlined text-primary">inventory_2</span>
                      Product Stock Levels
                   </h2>
-                  <div className="h-96 w-full flex-1">
+                  <div className="h-96 min-h-[384px] w-full flex-1">
                      <ResponsiveContainer width="100%" height="100%">
                         <BarChart data={productStockData} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
                            <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e5e7eb" />
@@ -1008,7 +1045,7 @@ export default function FarmerDashboard() {
                      <span className="material-symbols-outlined text-primary">inventory_2</span>
                      Product Stock Overview
                   </h2>
-                  <div className="h-72 w-full">
+                  <div className="h-72 min-h-[288px] w-full">
                      <ResponsiveContainer width="100%" height="100%">
                         <BarChart data={productStockData} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
                            <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e5e7eb" />
@@ -1258,7 +1295,7 @@ export default function FarmerDashboard() {
                      <span className="material-symbols-outlined text-primary">bar_chart</span>
                      Orders per Product
                   </h2>
-                  <div className="h-72 w-full">
+                  <div className="h-72 min-h-[288px] w-full">
                      <ResponsiveContainer width="100%" height="100%">
                         <BarChart data={ordersPerProductData} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
                            <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e5e7eb" />
@@ -1689,6 +1726,28 @@ export default function FarmerDashboard() {
       )}
       {/* AgriBot Chat Widget */}
       <ChatWidget role="FARMER" />
+
+      {/* ── Bottom Navigation (Mobile Only) ── */}
+      <nav className="lg:hidden fixed bottom-0 left-0 right-0 bg-surface/90 backdrop-blur-lg border-t border-outline-variant/30 px-6 py-3 flex items-center justify-between z-[100]">
+        {[
+          { key: 'dashboard', icon: 'dashboard', label: 'Home' },
+          { key: 'products', icon: 'inventory_2', label: 'Products' },
+          { key: 'finance', icon: 'payments', label: 'Finance' },
+          { key: 'complaints', icon: 'report_gmailerrorred', label: 'Support' },
+        ].map(item => (
+          <button
+            key={item.key}
+            onClick={() => setActiveSection(item.key)}
+            className={`flex flex-col items-center gap-1 transition-all ${activeSection === item.key ? 'text-primary scale-110' : 'text-on-surface-variant'}`}
+          >
+            <span className={`material-symbols-outlined text-2xl ${activeSection === item.key ? 'fill-1' : ''}`} style={activeSection === item.key ? { fontVariationSettings: "'FILL' 1" } : {}}>
+              {item.icon}
+            </span>
+            <span className="text-[10px] font-black uppercase tracking-tighter">{t(item.key)}</span>
+          </button>
+        ))}
+      </nav>
+
     </div>
   );
 }

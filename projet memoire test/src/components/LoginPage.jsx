@@ -27,18 +27,19 @@ export default function LoginPage() {
 
       // ── التوجيه حسب النوع (Role) ──────────────────────────────────────────
       if (data.role === 'ministry' || data.is_superuser === true) {
-        // إذا كان أدمن
         navigate('/admin');
       } 
       else if (data.role === 'farmer') {
-        // التعديل الجديد: إذا كان فلاح يروح ديريكت للبروفايل باش تـتيسطي
         navigate('/farmer/products');
       } 
       else if (data.role === 'transporter') {
         navigate('/transporter/dashboard');
       }
+      else if (data.role === 'buyer') {
+        navigate('/buyer');
+      }
       else {
-        // الأنواع الأخرى (مشتري أو ناقل مثلاً)
+        // Fallback for any other roles or unexpected data
         navigate('/home');
       }
       

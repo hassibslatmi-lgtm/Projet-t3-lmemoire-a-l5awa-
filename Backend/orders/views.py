@@ -345,6 +345,57 @@ def update_transporter_location(request):
     return Response({"message": "Location updated"})
 
 
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def farmer_product_stats(request):
+    user = request.user
+    if user.role != 'farmer':
+        return Response({'error': 'Unauthorized'}, status=403)
+        
+    period = request.query_params.get('period', 'all')
+    date_str = request.query_params.get('date', None)
+    
+    from django.utils import timezone
+    import datetime
+    from django.db.models import F
+    
+    orders = Order.objects.filter(farmer=user, is_paid=True)
+    
+    now = timezone.now()
+    if date_str:
+        try:
+            target_date = datetime.datetime.strptime(date_str, '%Y-%m-%d').date()
+            orders = orders.filter(created_at__date=target_date)
+        except ValueError:
+            pass
+    elif period == 'today':
+        orders = orders.filter(created_at__date=now.date())
+    elif period == 'month':
+        orders = orders.filter(created_at__year=now.year, created_at__month=now.month)
+    elif period == 'year':
+        orders = orders.filter(created_at__year=now.year)
+        
+    revenue = orders.aggregate(Sum('total_amount'))['total_amount__sum'] or 0
+    total_orders = orders.count()
+    
+    order_items = OrderItem.objects.filter(order__in=orders)
+    quantity_sold = order_items.aggregate(Sum('quantity'))['quantity__sum'] or 0
+    
+    top_product_data = order_items.values('product__name').annotate(total_qty=Sum('quantity')).order_by('-total_qty').first()
+    top_product = top_product_data['product__name'] if top_product_data else 'N/A'
+    
+    chart_data_qs = order_items.values('product__name').annotate(revenue=Sum(F('quantity') * F('price_at_purchase'))).order_by('-revenue')
+    chart_data = [{"name": item['product__name'], "revenue": float(item['revenue'])} for item in chart_data_qs]
+    
+    return Response({
+        "revenue": float(revenue),
+        "quantity_sold": quantity_sold,
+        "total_orders": total_orders,
+        "top_product": top_product,
+        "chart_data": chart_data
+    })
+
+
 # =========================================================
 # 5. Webhook
 # =========================================================

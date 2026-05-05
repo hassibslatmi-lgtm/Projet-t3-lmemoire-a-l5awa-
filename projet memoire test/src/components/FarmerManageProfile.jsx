@@ -2,11 +2,14 @@ import React, { useState, useRef, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import NotificationDropdown from './NotificationDropdown';
 import ChatWidget from './ChatWidget';
+import LanguageSwitcher from './LanguageSwitcher';
 import { getFarmerProfile, updateFarmerProfile, clearAuth } from '../services/api';
+import { useTranslation } from 'react-i18next';
 
 const BASE_URL = 'http://127.0.0.1:8000';
 
 export default function FarmerManageProfile() {
+  const { t, i18n } = useTranslation();
   const fileInputRef = useRef(null);
   const navigate = useNavigate();
 
@@ -140,7 +143,7 @@ export default function FarmerManageProfile() {
       <div className="min-h-screen flex items-center justify-center bg-surface-container-lowest">
         <div className="flex flex-col items-center gap-4">
           <span className="material-symbols-outlined animate-spin text-4xl text-primary">progress_activity</span>
-          <p className="text-on-surface-variant font-bold">Loading Profile...</p>
+          <p className="text-on-surface-variant font-bold">{t('loading_profile')}...</p>
         </div>
       </div>
     );
@@ -151,7 +154,7 @@ export default function FarmerManageProfile() {
       <div className="flex min-h-screen relative">
 
         {/* Sidebar */}
-        <aside className="hidden md:flex w-64 bg-surface border-r border-outline-variant/30 flex-col fixed h-full z-50">
+        <aside className={`hidden md:flex w-64 bg-surface ${i18n.language === 'ar' ? 'border-l' : 'border-r'} border-outline-variant/30 flex-col fixed h-full z-50 ${i18n.language === 'ar' ? 'right-0' : 'left-0'}`}>
           <div className="p-6 flex items-center gap-3 cursor-pointer hover:opacity-80 transition-opacity" onClick={() => navigate('/home')}>
             <div className="bg-primary p-2 rounded-lg text-white flex items-center justify-center">
               <span className="material-symbols-outlined text-2xl" style={{ fontVariationSettings: "'FILL' 1" }}>agriculture</span>
@@ -161,19 +164,19 @@ export default function FarmerManageProfile() {
           <nav className="flex-1 px-4 space-y-2 mt-4">
             <div onClick={() => navigate('/farmer/dashboard', { state: { section: 'dashboard' } })} className="flex items-center gap-3 px-4 py-3 rounded-lg text-on-surface-variant hover:bg-surface-container-high transition-colors cursor-pointer font-medium">
               <span className="material-symbols-outlined">dashboard</span>
-              <span>Dashboard</span>
+              <span>{t('dashboard')}</span>
             </div>
             <div className="flex items-center gap-3 px-4 py-3 rounded-lg bg-primary text-on-primary shadow-md shadow-primary/20 cursor-pointer font-medium">
               <span className="material-symbols-outlined" style={{ fontVariationSettings: "'FILL' 1" }}>person</span>
-              <span>My Profile</span>
+              <span>{t('profile')}</span>
             </div>
             <div onClick={() => navigate('/farmer/dashboard', { state: { section: 'products' } })} className="flex items-center gap-3 px-4 py-3 rounded-lg text-on-surface-variant hover:bg-surface-container-high transition-colors cursor-pointer font-medium">
               <span className="material-symbols-outlined">inventory_2</span>
-              <span>My Products</span>
+              <span>{t('products')}</span>
             </div>
             <div onClick={() => navigate('/farmer/dashboard', { state: { section: 'orders' } })} className="flex items-center gap-3 px-4 py-3 rounded-lg text-on-surface-variant hover:bg-surface-container-high transition-colors cursor-pointer font-medium">
               <span className="material-symbols-outlined">receipt_long</span>
-              <span>Orders</span>
+              <span>{t('orders')}</span>
             </div>
           </nav>
 
@@ -189,7 +192,7 @@ export default function FarmerManageProfile() {
         </aside>
 
         {/* Main Body */}
-        <main className="flex-1 md:ml-64 flex flex-col min-h-screen">
+        <main className={`flex-1 ${i18n.language === 'ar' ? 'md:mr-64' : 'md:ml-64'} flex flex-col min-h-screen`}>
 
           {/* Header */}
           <header className="h-16 bg-surface border-b border-outline-variant/30 px-4 md:px-8 flex items-center justify-between sticky top-0 z-40">
@@ -203,11 +206,12 @@ export default function FarmerManageProfile() {
               </div>
             </div>
             <div className="flex items-center gap-4 ml-auto">
+              <LanguageSwitcher />
               <NotificationDropdown role="farmer" />
               <div className="h-8 w-px bg-outline-variant/30 mx-2 hidden sm:block"></div>
               <button onClick={handleLogout} className="flex items-center gap-2 text-red-600 hover:bg-red-50 px-3 py-2 rounded-lg transition-colors text-sm font-semibold cursor-pointer">
                 <span className="material-symbols-outlined text-lg">logout</span>
-                <span className="hidden sm:inline">Logout</span>
+                <span className="hidden sm:inline">{t('logout')}</span>
               </button>
             </div>
           </header>

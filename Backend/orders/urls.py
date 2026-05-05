@@ -7,6 +7,7 @@ urlpatterns = [
     path('buyer-stats/', views.buyer_dashboard_stats, name='buyer-stats'),
     path('confirm-delivery/<int:order_id>/', views.mark_as_delivered, name='mark-as-delivered'),
     path('farmer-stats/', views.farmer_dashboard_stats, name='farmer-stats'),
+    path('farmer-product-stats/', views.farmer_product_stats, name='farmer-product-stats'),
     path('farmer/orders/', views.farmer_orders_list, name='farmer-orders-list'),
     path('farmer/mark-ready/<int:order_id>/', views.mark_order_processing, name='mark-ready'),
     path('transporter/available-missions/', views.available_missions, name='available-missions'),

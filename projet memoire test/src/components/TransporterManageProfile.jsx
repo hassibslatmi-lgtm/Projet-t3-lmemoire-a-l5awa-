@@ -1,9 +1,12 @@
 import React, { useState, useEffect, useRef } from 'react';
 import axios from 'axios';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useLocation } from 'react-router-dom';
 import NotificationDropdown from './NotificationDropdown';
+import LanguageSwitcher from './LanguageSwitcher';
+import { useTranslation } from 'react-i18next';
 
 export default function TransporterManageProfile() {
+  const { t, i18n } = useTranslation();
   const [profile, setProfile] = useState({
     full_name: '',
     phone: '',
@@ -24,6 +27,8 @@ export default function TransporterManageProfile() {
 
   const fileInputRef = useRef(null);
   const navigate = useNavigate();
+  const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
+  const location = useLocation();
 
   const token = localStorage.getItem('agrigov_token');
   const API_URL = 'http://127.0.0.1:8000/users/profile/manage/';
@@ -134,79 +139,117 @@ export default function TransporterManageProfile() {
       <div className="min-h-screen flex items-center justify-center bg-gray-50">
         <div className="flex flex-col items-center gap-4">
           <div className="w-12 h-12 border-4 border-[#2D5A27]/20 border-t-[#2D5A27] rounded-full animate-spin"></div>
-          <p className="text-gray-600 font-bold">Fetching Profile...</p>
+          <p className="text-gray-600 font-bold">{t('loading_profile')}...</p>
         </div>
       </div>
     );
   }
 
   return (
-    <div className="bg-surface-container-lowest text-on-surface antialiased font-sans min-h-screen flex">
-      {/* Sidebar - Consistent with Dashboard */}
-      <aside className="hidden lg:flex w-64 bg-surface border-r border-outline-variant/30 flex-col fixed h-full z-50">
-        <div className="p-6 flex items-center gap-3 cursor-pointer hover:opacity-80 transition-opacity" onClick={() => navigate('/home')}>
-          <div className="bg-primary p-2 rounded-lg text-white flex items-center justify-center">
-            <span className="material-symbols-outlined text-2xl" style={{ fontVariationSettings: "'FILL' 1" }}>agriculture</span>
-          </div>
-          <h2 className="text-primary text-xl font-bold tracking-tight">AgriGov</h2>
-        </div>
-        <nav className="flex-1 px-4 space-y-2 mt-4">
-          <div className="flex items-center gap-3 px-4 py-3 rounded-lg text-on-surface-variant hover:bg-surface-container-high transition-colors cursor-pointer font-medium"
-               onClick={() => navigate('/transporter/dashboard')}>
-            <span className="material-symbols-outlined">dashboard</span>
-            <span>Dashboard</span>
-          </div>
-          <div className="flex items-center gap-3 px-4 py-3 rounded-lg bg-primary text-on-primary shadow-md shadow-primary/20 cursor-pointer font-medium">
-            <span className="material-symbols-outlined" style={{ fontVariationSettings: "'FILL' 1" }}>person</span>
-            <span>Profile</span>
-          </div>
-          <div className="flex items-center gap-3 px-4 py-3 rounded-lg text-on-surface-variant hover:bg-surface-container-high transition-colors cursor-pointer font-medium"
-               onClick={() => navigate('/transporter/requests')}>
-            <span className="material-symbols-outlined">assignment</span>
-            <span>Requests</span>
-          </div>
-          <div className="flex items-center gap-3 px-4 py-3 rounded-lg text-on-surface-variant hover:bg-surface-container-high transition-colors cursor-pointer font-medium"
-               onClick={() => navigate('/transporter/missions')}>
-            <span className="material-symbols-outlined">local_shipping</span>
-            <span>My Missions</span>
-          </div>
-          <div className="flex items-center gap-3 px-4 py-3 rounded-lg text-on-surface-variant hover:bg-surface-container-high transition-colors cursor-pointer font-medium"
-               onClick={() => navigate('/transporter/orders')}>
-            <span className="material-symbols-outlined">list_alt</span>
-            <span>Orders</span>
-          </div>
-          <div className="flex items-center gap-3 px-4 py-3 rounded-lg text-on-surface-variant hover:bg-surface-container-high transition-colors cursor-pointer font-medium"
-               onClick={() => navigate('/transporter/complaints')}>
-            <span className="material-symbols-outlined">report_gmailerrorred</span>
-            <span>Complaints</span>
-          </div>
-        </nav>
-        <div className="p-4 border-t border-outline-variant/30">
-           <div className="flex items-center gap-3 p-2 bg-surface-container rounded-xl">
-             <img src={previewImage || 'https://ui-avatars.com/api/?name=User'} className="w-10 h-10 rounded-full object-cover border border-outline-variant/50" alt="Profile" />
-             <div className="flex-1 overflow-hidden">
-               <p className="text-xs font-bold truncate text-on-surface">{profile.full_name || 'Transporter'}</p>
-               <p className="text-[10px] text-on-surface-variant uppercase tracking-wider">Transporter</p>
-             </div>
-           </div>
-        </div>
-      </aside>
+    <div className="bg-surface-container-lowest text-on-surface antialiased font-sans min-h-screen">
+      <div className="flex min-h-screen relative">
+        {/* ── Mobile Sidebar Overlay ── */}
+        {isMobileSidebarOpen && (
+          <div 
+            className="fixed inset-0 bg-black/50 z-[60] lg:hidden backdrop-blur-sm animate-in fade-in duration-300"
+            onClick={() => setIsMobileSidebarOpen(false)}
+          />
+        )}
 
-      <main className="flex-1 lg:ml-64 flex flex-col min-h-screen">
-        {/* Header */}
-        <header className="h-16 bg-white border-b border-outline-variant/30 px-6 flex items-center justify-between sticky top-0 z-40 shadow-sm">
-          <div className="flex items-center gap-4">
-            <h1 className="text-lg font-bold text-on-surface lg:block hidden">Manage Profile</h1>
-          </div>
-          <div className="flex items-center gap-4">
-            <NotificationDropdown role="transporter" />
-            <div className="h-8 w-px bg-outline-variant/30 mx-2"></div>
-            <button onClick={handleLogout} className="flex items-center gap-2 text-red-600 hover:bg-red-50 px-3 py-1.5 rounded-lg transition-colors text-sm font-bold">
-              <span className="material-symbols-outlined text-lg">logout</span>
-              <span className="hidden sm:inline">Logout</span>
+        {/* Sidebar */}
+        <aside className={`
+          fixed lg:sticky top-0 h-screen z-[70] transition-transform duration-300 ease-in-out
+          ${isMobileSidebarOpen ? 'translate-x-0' : (i18n.language === 'ar' ? 'translate-x-full' : '-translate-x-full')}
+          lg:translate-x-0 w-72 bg-surface flex flex-col
+          ${i18n.language === 'ar' ? 'right-0 border-l' : 'left-0 border-r'} border-outline-variant/30
+        `}>
+          <div className="p-6 flex items-center justify-between">
+            <div className="flex items-center gap-3 cursor-pointer hover:opacity-80 transition-opacity" onClick={() => navigate('/home')}>
+              <div className="bg-primary p-2.5 rounded-xl text-white flex items-center justify-center shadow-lg shadow-primary/20">
+                <span className="material-symbols-outlined text-2xl" style={{ fontVariationSettings: "'FILL' 1" }}>agriculture</span>
+              </div>
+              <h2 className="text-primary text-2xl font-black tracking-tighter">AgriGov</h2>
+            </div>
+            <button className="lg:hidden p-2 text-on-surface-variant hover:bg-surface-container rounded-full" onClick={() => setIsMobileSidebarOpen(false)}>
+              <span className="material-symbols-outlined">close</span>
             </button>
           </div>
-        </header>
+
+          <nav className="flex-1 px-4 space-y-1.5 mt-4 overflow-y-auto custom-scrollbar">
+            <div onClick={() => { navigate('/transporter/dashboard'); setIsMobileSidebarOpen(false); }} className="flex items-center gap-4 px-5 py-3.5 rounded-2xl text-on-surface-variant hover:bg-surface-container-high transition-all cursor-pointer font-bold group">
+              <span className="material-symbols-outlined transition-transform group-hover:scale-110">dashboard</span>
+              <span>{t('dashboard')}</span>
+            </div>
+            <div className="flex items-center gap-4 px-5 py-3.5 rounded-2xl bg-primary text-white shadow-xl shadow-primary/20 scale-[1.02] cursor-pointer font-bold transition-all group">
+              <span className="material-symbols-outlined transition-transform group-hover:scale-110" style={{ fontVariationSettings: "'FILL' 1" }}>person</span>
+              <span>{t('profile')}</span>
+            </div>
+            <div onClick={() => { navigate('/transporter/requests'); setIsMobileSidebarOpen(false); }} className="flex items-center gap-4 px-5 py-3.5 rounded-2xl text-on-surface-variant hover:bg-surface-container-high transition-all cursor-pointer font-bold group">
+              <span className="material-symbols-outlined transition-transform group-hover:scale-110">assignment</span>
+              <span>{t('requests')}</span>
+            </div>
+            <div onClick={() => { navigate('/transporter/missions'); setIsMobileSidebarOpen(false); }} className="flex items-center gap-4 px-5 py-3.5 rounded-2xl text-on-surface-variant hover:bg-surface-container-high transition-all cursor-pointer font-bold group">
+              <span className="material-symbols-outlined transition-transform group-hover:scale-110">local_shipping</span>
+              <span>{t('missions')}</span>
+            </div>
+            <div onClick={() => { navigate('/transporter/orders'); setIsMobileSidebarOpen(false); }} className="flex items-center gap-4 px-5 py-3.5 rounded-2xl text-on-surface-variant hover:bg-surface-container-high transition-all cursor-pointer font-bold group">
+              <span className="material-symbols-outlined transition-transform group-hover:scale-110">list_alt</span>
+              <span>{t('orders')}</span>
+            </div>
+            <div onClick={() => { navigate('/transporter/complaints'); setIsMobileSidebarOpen(false); }} className="flex items-center gap-4 px-5 py-3.5 rounded-2xl text-on-surface-variant hover:bg-surface-container-high transition-all cursor-pointer font-bold group">
+              <span className="material-symbols-outlined transition-transform group-hover:scale-110">report_gmailerrorred</span>
+              <span>{t('complaints')}</span>
+            </div>
+          </nav>
+
+          <div className="p-6 border-t border-outline-variant/30">
+            <div className="flex items-center gap-4 p-3 bg-surface-container-low rounded-[1.5rem] border border-outline-variant/20 shadow-sm">
+              <div className="w-12 h-12 rounded-2xl bg-primary/20 flex items-center justify-center text-primary font-black text-xl shadow-inner shrink-0 overflow-hidden bg-center bg-cover"
+                   style={previewImage ? { backgroundImage: `url("${previewImage}")` } : {}}>
+                {!previewImage && (profile.full_name?.charAt(0).toUpperCase() || 'T')}
+              </div>
+              <div className="flex-1 overflow-hidden">
+                <p className="text-sm font-black truncate text-on-surface">{profile.full_name || 'Transporter'}</p>
+                <p className="text-[11px] text-on-surface-variant truncate font-bold opacity-60 uppercase tracking-widest">{t('transporter_account', 'Transporter Account')}</p>
+              </div>
+            </div>
+          </div>
+        </aside>
+
+        {/* Main Body */}
+        <main className="flex-1 flex flex-col min-h-screen w-full relative">
+          {/* Header */}
+          <header className="h-18 bg-surface/80 backdrop-blur-md border-b border-outline-variant/30 px-4 md:px-8 flex items-center justify-between sticky top-0 z-40">
+            <div className="flex items-center gap-4 lg:hidden">
+              <button 
+                onClick={() => setIsMobileSidebarOpen(true)}
+                className="w-11 h-11 flex items-center justify-center rounded-xl bg-surface-container-high text-on-surface hover:bg-primary/10 hover:text-primary transition-all active:scale-90"
+              >
+                <span className="material-symbols-outlined font-black">menu</span>
+              </button>
+              <div className="flex items-center gap-2 text-primary font-black text-xl tracking-tighter">
+                <span className="material-symbols-outlined" style={{ fontVariationSettings: "'FILL' 1" }}>agriculture</span>
+                <span className="hidden sm:inline">AgriGov</span>
+              </div>
+            </div>
+
+            <div className="flex-1 max-w-md hidden lg:block">
+              <div className="relative group">
+                <span className="material-symbols-outlined absolute left-4 top-1/2 -translate-y-1/2 text-on-surface-variant group-focus-within:text-primary transition-colors">search</span>
+                <input className="w-full bg-surface-container-lowest border-2 border-outline-variant/30 rounded-2xl pl-12 pr-4 py-2.5 text-sm font-medium focus:ring-4 focus:ring-primary/5 focus:border-primary transition-all outline-none" placeholder={t('search')} type="text" />
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2 sm:gap-4 ml-auto">
+              <LanguageSwitcher />
+              <NotificationDropdown role="transporter" />
+              <div className="h-10 w-px bg-outline-variant/30 mx-1 hidden sm:block"></div>
+              <button onClick={handleLogout} className="flex items-center gap-2 text-red-600 hover:bg-red-50 px-4 h-11 rounded-2xl transition-all active:scale-95 group">
+                <span className="material-symbols-outlined text-xl group-hover:rotate-180 transition-transform duration-500">logout</span>
+                <span className="hidden xl:inline font-bold text-sm">{t('logout')}</span>
+              </button>
+            </div>
+          </header>
 
         {/* Centered Content Area */}
         <div className="flex-1 p-6 md:p-12 flex justify-center items-start">
@@ -392,6 +435,27 @@ export default function TransporterManageProfile() {
           </div>
         </div>
       </main>
+      </div>
+      {/* ── Bottom Navigation (Mobile Only) ── */}
+      <nav className="lg:hidden fixed bottom-0 left-0 right-0 bg-surface/90 backdrop-blur-lg border-t border-outline-variant/30 px-6 py-3 flex items-center justify-between z-[100]">
+        {[
+          { key: 'dashboard', icon: 'dashboard', label: 'Home' },
+          { key: 'missions', icon: 'local_shipping', label: 'Missions' },
+          { key: 'requests', icon: 'assignment', label: 'Requests' },
+          { key: 'complaints', icon: 'report_gmailerrorred', label: 'Support' },
+        ].map(item => (
+          <button
+            key={item.key}
+            onClick={() => navigate(`/transporter/${item.key === 'dashboard' ? '' : item.key}`)}
+            className={`flex flex-col items-center gap-1 transition-all ${location.pathname.includes(item.key) || (item.key === 'dashboard' && (location.pathname === '/transporter' || location.pathname === '/transporter/dashboard')) ? 'text-primary scale-110' : 'text-on-surface-variant'}`}
+          >
+            <span className={`material-symbols-outlined text-2xl ${(location.pathname.includes(item.key) || (item.key === 'dashboard' && (location.pathname === '/transporter' || location.pathname === '/transporter/dashboard'))) ? 'fill-1' : ''}`} style={(location.pathname.includes(item.key) || (item.key === 'dashboard' && (location.pathname === '/transporter' || location.pathname === '/transporter/dashboard'))) ? { fontVariationSettings: "'FILL' 1" } : {}}>
+              {item.icon}
+            </span>
+            <span className="text-[10px] font-black uppercase tracking-tighter">{t(item.key)}</span>
+          </button>
+        ))}
+      </nav>
     </div>
   );
 }
