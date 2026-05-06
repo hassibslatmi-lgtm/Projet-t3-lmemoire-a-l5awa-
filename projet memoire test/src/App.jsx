@@ -36,7 +36,7 @@ function App() {
         <Route path="/signup" element={<SignupPage />} />
         <Route path="/admin" element={<AdminDashboard />} />
         {/* Oversight is now a tab within AdminDashboard */}
-        <Route path="/farmer/profile" element={<FarmerManageProfile />} />
+        <Route path="/farmer/profile" element={<Navigate to="/farmer/dashboard" state={{ section: 'profile' }} replace />} />
         <Route path="/farmer/products" element={<Navigate to="/farmer/dashboard" state={{ section: 'products' }} replace />} />
         <Route path="/farmer/dashboard" element={<FarmerDashboard />} />
         <Route path="/farmer" element={<Navigate to="/farmer/dashboard" replace />} />

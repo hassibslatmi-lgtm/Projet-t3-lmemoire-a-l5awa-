@@ -15,6 +15,7 @@ import TransporterMissions from '../screens/TransporterMissions';
 import ProfileScreen from '../screens/ProfileScreen';
 import ScannerScreen from '../screens/ScannerScreen';
 import NotificationScreen from '../screens/NotificationScreen';
+import ComplaintsScreen from '../screens/ComplaintsScreen';
 
 // IoT / Farmer Screens
 import LivestockDashboardScreen from '../screens/LivestockDashboardScreen';
@@ -48,6 +49,7 @@ function TransporterTabs() {
           if (route.name === 'Home') iconName = focused ? 'home' : 'home-outline';
           else if (route.name === 'Missions') iconName = focused ? 'clipboard' : 'clipboard-outline';
           else if (route.name === 'Requests') iconName = focused ? 'list' : 'list-outline';
+          else if (route.name === 'Complaints') iconName = focused ? 'warning' : 'warning-outline';
           else if (route.name === 'Profile') iconName = focused ? 'person' : 'person-outline';
 
           return (
@@ -78,6 +80,7 @@ function TransporterTabs() {
       <Tab.Screen name="Home" component={DashboardScreen} />
       <Tab.Screen name="Missions" component={TransporterMissions} options={{ title: 'My Missions' }} />
       <Tab.Screen name="Requests" component={TransporterRequests} options={{ title: 'Available' }} />
+      <Tab.Screen name="Complaints" component={ComplaintsScreen} options={{ title: 'Support' }} />
       <Tab.Screen name="Profile" component={ProfileScreen} />
     </Tab.Navigator>
   );
@@ -135,13 +138,11 @@ function FarmerTabs() {
         header: () => <Header />,
         tabBarIcon: ({ focused, color, size }) => {
           let iconName;
-          if (route.name === 'Home') iconName = focused ? 'grid' : 'grid-outline';
-          else if (route.name === 'Livestock') iconName = focused ? 'paw' : 'paw-outline';
-          else if (route.name === 'Products') iconName = focused ? 'inventory' : 'inventory-outline';
-          else if (route.name === 'Profile') iconName = focused ? 'person' : 'person-outline';
-
-          // Mapping material icons that might not exist in Ionicons or need names
-          if (route.name === 'Products') iconName = focused ? 'basket' : 'basket-outline';
+          if (route.name === 'Home')      iconName = focused ? 'grid'            : 'grid-outline';
+          else if (route.name === 'Livestock') iconName = focused ? 'paw'        : 'paw-outline';
+          else if (route.name === 'Products')  iconName = focused ? 'basket'     : 'basket-outline';
+          else if (route.name === 'Orders')    iconName = focused ? 'receipt'    : 'receipt-outline';
+          else if (route.name === 'Profile')   iconName = focused ? 'person'     : 'person-outline';
 
           return (
             <View style={{ alignItems: 'center' }}>
@@ -168,10 +169,11 @@ function FarmerTabs() {
         headerShown: true,
       })}
     >
-      <Tab.Screen name="Home" component={FarmerDashboardScreen} />
+      <Tab.Screen name="Home"      component={FarmerDashboardScreen} />
       <Tab.Screen name="Livestock" component={LivestockDashboardScreen} />
-      <Tab.Screen name="Products" component={FarmerProductsScreen} options={{ title: 'My Shop' }} />
-      <Tab.Screen name="Profile" component={FarmerProfileScreen} />
+      <Tab.Screen name="Products"  component={FarmerProductsScreen}   options={{ title: 'My Shop' }} />
+      <Tab.Screen name="Orders"    component={OrderHistoryScreen}      options={{ title: 'Orders' }} />
+      <Tab.Screen name="Profile"   component={FarmerProfileScreen} />
     </Tab.Navigator>
   );
 }
@@ -207,6 +209,7 @@ export default function AppNavigator() {
             <Stack.Screen name="MissionDetails" component={TransporterMissionDetails} options={{ title: 'Mission Tracking' }} />
             <Stack.Screen name="Scanner" component={ScannerScreen} options={{ headerShown: true, title: 'Verify Delivery', headerTransparent: true, headerTintColor: '#fff' }} />
             <Stack.Screen name="Notifications" component={NotificationScreen} options={{ headerShown: true, title: 'Notifications' }} />
+            <Stack.Screen name="ComplaintsStack" component={ComplaintsScreen} options={{ headerShown: true, title: 'Complaints & Support' }} />
 
             {/* Buyer Specific Stack Screens */}
             <Stack.Screen name="ProductDetails" component={ProductDetailsScreen} />

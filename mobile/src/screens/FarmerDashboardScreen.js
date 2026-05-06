@@ -21,6 +21,7 @@ import {
   fixImageUrl 
 } from '../api';
 import { LinearGradient } from 'expo-linear-gradient';
+import ChatWidget from '../components/ChatWidget';
 
 export default function FarmerDashboardScreen({ navigation }) {
   const [stats, setStats] = useState(null);
@@ -174,6 +175,7 @@ export default function FarmerDashboardScreen({ navigation }) {
       </View>
 
       <View style={{ height: 40 }} />
+      <ChatWidget />
     </ScrollView>
   );
 }

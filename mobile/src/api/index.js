@@ -3,7 +3,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 
 // Replace with your local IP for physical device testing
 // Use 10.0.2.2 for Android Emulator
-const BASE_URL = 'http://192.168.1.7:8000';
+const BASE_URL = 'http://172.20.10.3:8000';
 
 const api = axios.create({
   baseURL: BASE_URL,
@@ -180,6 +180,23 @@ export const updateFarmerProduct = async (id, formData) => {
 
 export const deleteFarmerProduct = async (id) => {
   const response = await api.delete(`/api/products/farmer/products/${id}/delete/`);
+  return response.data;
+};
+
+// --- Complaints API Endpoints ---
+export const getComplaints = async () => {
+  const response = await api.get('/api/complaints/');
+  return response.data;
+};
+
+export const createComplaint = async (data) => {
+  const response = await api.post('/api/complaints/', data);
+  return response.data;
+};
+
+// --- Chat AI API ---
+export const chatWithAI = async (message, history = []) => {
+  const response = await api.post('/api/chat/', { message, history });
   return response.data;
 };
 

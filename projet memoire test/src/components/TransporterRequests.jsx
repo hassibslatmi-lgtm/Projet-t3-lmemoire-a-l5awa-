@@ -213,7 +213,7 @@ export default function TransporterRequests() {
                     <div className="bg-surface-container-lowest border border-outline-variant/30 p-4 rounded-xl space-y-3">
                       <div className="flex gap-2 text-sm">
                         <span className="material-symbols-outlined text-primary">location_on</span>
-                        <p><strong>From:</strong> {mission.farmer_address}</p>
+                        <p><strong>From:</strong> {mission.pickup_address}</p>
                       </div>
                       <div className="flex gap-2 text-sm">
                         <span className="material-symbols-outlined text-orange-600">flag</span>

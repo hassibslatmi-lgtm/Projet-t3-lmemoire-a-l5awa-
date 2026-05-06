@@ -213,13 +213,44 @@ def reject_mission(request, order_id):
 @api_view(['GET'])
 @permission_classes([IsAuthenticated])
 def transporter_dashboard_stats(request):
+    import datetime
+    from django.utils import timezone
     user = request.user
-    completed = Order.objects.filter(transporter=user, status='delivered').count()
-    active = Order.objects.filter(transporter=user, status='shipped').count()
-    
+
+    all_orders  = Order.objects.filter(transporter=user)
+    completed   = all_orders.filter(status='delivered').count()
+    active      = all_orders.filter(status='shipped').count()
+    pending     = all_orders.filter(status='processing').count()
+    total       = all_orders.count()
+
+    earnings_qs = all_orders.filter(status='delivered').aggregate(total=Sum('total_amount'))
+    total_earnings = float(earnings_qs['total'] or 0)
+
+    delivery_rate = round((completed / total * 100) if total > 0 else 0, 1)
+
+    # Last 6 months trend
+    now = timezone.now()
+    monthly_trend = []
+    for i in range(5, -1, -1):
+        month_date = now - datetime.timedelta(days=30 * i)
+        count = all_orders.filter(
+            created_at__year=month_date.year,
+            created_at__month=month_date.month,
+            status='delivered'
+        ).count()
+        monthly_trend.append({
+            "month": month_date.strftime('%b'),
+            "completed": count
+        })
+
     return Response({
         "missions_completed": completed,
-        "active_missions": active
+        "active_missions":    active,
+        "pending_missions":   pending,
+        "total_missions":     total,
+        "total_earnings":     total_earnings,
+        "delivery_rate":      delivery_rate,
+        "monthly_trend":      monthly_trend,
     })
 
 @api_view(['GET'])

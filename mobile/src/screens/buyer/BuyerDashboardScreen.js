@@ -14,6 +14,7 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { Colors } from '../../theme/colors';
 import { searchProducts } from '../../api';
+import ChatWidget from '../../components/ChatWidget';
 
 // For physical devices, make sure to replace 127.0.0.1 with your backend IP in images
 const fixImageUrl = (url) => {
@@ -119,6 +120,7 @@ export default function BuyerDashboardScreen({ navigation }) {
           }
         />
       )}
+      <ChatWidget />
     </SafeAreaView>
   );
 }
