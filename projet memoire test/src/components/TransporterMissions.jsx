@@ -1,9 +1,20 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { getTransporterMissions, markOrderAsDelivered } from '../services/api';
 import NotificationDropdown from './NotificationDropdown';
-
 import { useTranslation } from 'react-i18next';
+import L from 'leaflet';
+import 'leaflet/dist/leaflet.css';
+import 'leaflet-routing-machine';
+import 'leaflet-routing-machine/dist/leaflet-routing-machine.css';
+
+// Fix missing marker icons in leaflet due to webpack/vite issues
+delete L.Icon.Default.prototype._getIconUrl;
+L.Icon.Default.mergeOptions({
+  iconRetinaUrl: 'https://unpkg.com/leaflet@1.9.4/dist/images/marker-icon-2x.png',
+  iconUrl: 'https://unpkg.com/leaflet@1.9.4/dist/images/marker-icon.png',
+  shadowUrl: 'https://unpkg.com/leaflet@1.9.4/dist/images/marker-shadow.png',
+});
 
 export default function TransporterMissions() {
   const { t, i18n } = useTranslation();
@@ -14,17 +25,85 @@ export default function TransporterMissions() {
   const [loading, setLoading] = useState(!mission);
   const [showPermitModal, setShowPermitModal] = useState(false);
   
+  const [currentLocation, setCurrentLocation] = useState(null);
+  const [speed, setSpeed] = useState(0);
+  const [distanceLeft, setDistanceLeft] = useState(0);
+  const [locationPermissionDenied, setLocationPermissionDenied] = useState(false);
+  
+  // Simulation refs & state
+  const [isSimulating, setIsSimulating] = useState(false);
+  const isSimulatingRef = useRef(false);
+  const routeCoordsRef = useRef([]);
+  const simulationStepRef = useRef(0);
+  const simulationIntervalRef = useRef(null);
+  const liveMarkerRef = useRef(null);
+  
   const profilePic = 'https://images.unsplash.com/photo-1541703138379-99a3c9b74074?auto=format&fit=crop&q=80&w=300';
   
   // Statuses: 'placed', 'on_way', 'delivered'
   const [currentStatus, setCurrentStatus] = useState(mission?.status === 'delivered' ? 'delivered' : (mission?.status === 'shipped' ? 'on_way' : 'placed'));
   const [transportFee, setTransportFee] = useState(mission?.total_amount || '');
+  
+  const mapRef = useRef(null);
+  const mapInstanceRef = useRef(null);
+  const routingControlRef = useRef(null);
+
+  // Helper function to geocode a location using Nominatim API
+  const geocodeLocation = async (address) => {
+    try {
+      const response = await fetch(`https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(address)}`);
+      const data = await response.json();
+      if (data && data.length > 0) {
+        return [parseFloat(data[0].lat), parseFloat(data[0].lon)];
+      }
+    } catch (e) {
+      console.error('Geocoding error for', address, e);
+    }
+    return null;
+  };
 
   useEffect(() => {
     if (location.state?.openPermit && mission) {
       setShowPermitModal(true);
     }
   }, [location.state, mission]);
+
+  // Geolocation Tracking Effect
+  useEffect(() => {
+    if (!navigator.geolocation) {
+      return;
+    }
+
+    const watchId = navigator.geolocation.watchPosition(
+      (position) => {
+        if (isSimulatingRef.current) return; // Ignore if simulating
+        const { latitude, longitude, speed: rawSpeed } = position.coords;
+        setCurrentLocation([latitude, longitude]);
+        setLocationPermissionDenied(false);
+        
+        // Convert speed from m/s to km/h (if available)
+        if (rawSpeed !== null && rawSpeed > 0) {
+          setSpeed(Math.round(rawSpeed * 3.6));
+        } else {
+          // If 0 or null, we might set 0, but for demo realism if on_way we could mock a small speed or just 0
+          setSpeed(0);
+        }
+      },
+      (error) => {
+        console.error("Geolocation error:", error);
+        if (error.code === error.PERMISSION_DENIED) {
+          setLocationPermissionDenied(true);
+        }
+      },
+      {
+        enableHighAccuracy: true,
+        maximumAge: 10000,
+        timeout: 5000
+      }
+    );
+
+    return () => navigator.geolocation.clearWatch(watchId);
+  }, []);
 
   useEffect(() => {
     if (!mission) {
@@ -58,6 +137,190 @@ export default function TransporterMissions() {
       }
     } else {
       setCurrentStatus(newStatus);
+    }
+  };
+
+  // Map Initialization Effect
+  useEffect(() => {
+    if (!mission || !mapRef.current) return;
+
+    // Default coordinates if geocoding fails (Algiers as center)
+    const defaultBatna = [35.55597, 6.17414];
+    const defaultConstantine = [36.365, 6.61472];
+
+    const initializeMap = async () => {
+      if (!mapInstanceRef.current) {
+        mapInstanceRef.current = L.map(mapRef.current).setView([36.0, 6.4], 8);
+        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+          attribution: '&copy; OpenStreetMap contributors'
+        }).addTo(mapInstanceRef.current);
+      }
+
+      // Clean up previous routing control
+      if (routingControlRef.current) {
+        mapInstanceRef.current.removeControl(routingControlRef.current);
+      }
+
+      // Try to geocode addresses
+      const pickupAddress = mission.pickup_address || mission.pickup || 'Batna, Algeria';
+      const deliveryAddress = mission.shipping_address || mission.delivery || 'Constantine, Algeria';
+      
+      let pickupCoords = await geocodeLocation(pickupAddress);
+      let deliveryCoords = await geocodeLocation(deliveryAddress);
+
+      // Fallback if not found
+      if (!pickupCoords) pickupCoords = defaultBatna;
+      if (!deliveryCoords) deliveryCoords = defaultConstantine;
+
+      // Custom DivIcons for styling
+      const createCustomIcon = (iconName, colorClass, bgColorClass) => {
+        return L.divIcon({
+          className: 'custom-leaflet-marker',
+          html: `<div class="flex items-center justify-center size-8 rounded-full ${bgColorClass} shadow-lg border-2 border-white">
+                   <span class="material-symbols-outlined text-sm ${colorClass}">${iconName}</span>
+                 </div>`,
+          iconSize: [32, 32],
+          iconAnchor: [16, 16],
+        });
+      };
+
+      routingControlRef.current = L.Routing.control({
+        waypoints: [
+          L.latLng(pickupCoords[0], pickupCoords[1]),
+          L.latLng(deliveryCoords[0], deliveryCoords[1])
+        ],
+        lineOptions: {
+          styles: [{ color: '#16a34a', opacity: 0.8, weight: 5 }]
+        },
+        createMarker: function(i, wp, nWps) {
+          if (i === 0) {
+            return L.marker(wp.latLng, { icon: createCustomIcon('warehouse', 'text-green-700', 'bg-green-100') }).bindPopup('Pickup: ' + pickupAddress);
+          } else if (i === nWps - 1) {
+            return L.marker(wp.latLng, { icon: createCustomIcon('sports_score', 'text-orange-700', 'bg-orange-100') }).bindPopup('Delivery: ' + deliveryAddress);
+          }
+        },
+        show: false, // Hide the text instructions box
+        addWaypoints: false, // Disable dragging to add new waypoints
+        routeWhileDragging: false,
+        fitSelectedRoutes: true,
+      }).addTo(mapInstanceRef.current);
+
+      routingControlRef.current.on('routesfound', function(e) {
+        var routes = e.routes;
+        var summary = routes[0].summary;
+        // Only set full distance once initially or if not simulating
+        setDistanceLeft(prev => prev > 0 ? prev : (summary.totalDistance / 1000).toFixed(1));
+        
+        // Save coordinates for simulation
+        if (routes[0].coordinates && routeCoordsRef.current.length === 0) {
+           routeCoordsRef.current = routes[0].coordinates;
+        }
+      });
+      
+    };
+
+    initializeMap();
+
+  }, [mission, currentStatus]);
+
+  // Update Route dynamically when currentLocation changes
+  useEffect(() => {
+    if (currentStatus === 'on_way' && currentLocation && mapInstanceRef.current) {
+      // 1. Update or create the standalone Live Marker
+      if (!liveMarkerRef.current) {
+        const liveIcon = L.divIcon({
+          className: 'custom-leaflet-marker',
+          html: `<div class="flex items-center justify-center size-8 rounded-full bg-blue-100 shadow-lg border-2 border-white z-50">
+                   <div class="size-4 rounded-full bg-blue-500 animate-ping absolute"></div>
+                   <div class="size-3 rounded-full bg-blue-600 relative"></div>
+                 </div>`,
+          iconSize: [32, 32],
+          iconAnchor: [16, 16],
+        });
+        liveMarkerRef.current = L.marker(currentLocation, { icon: liveIcon, zIndexOffset: 1000 }).addTo(mapInstanceRef.current);
+      } else {
+        liveMarkerRef.current.setLatLng(currentLocation);
+      }
+
+      // 2. Center map smoothly on transporter and destination
+      if (routingControlRef.current) {
+        const waypoints = routingControlRef.current.getWaypoints();
+        if (waypoints && waypoints.length >= 2) {
+          const dest = waypoints[waypoints.length - 1].latLng;
+          mapInstanceRef.current.fitBounds(L.latLngBounds(L.latLng(currentLocation[0], currentLocation[1]), dest), {
+            padding: [50, 50],
+            maxZoom: 14
+          });
+        } else {
+          mapInstanceRef.current.panTo(currentLocation);
+        }
+      } else {
+        mapInstanceRef.current.panTo(currentLocation);
+      }
+
+      // 3. Update dynamic distance left along the polyline route
+      if (routeCoordsRef.current && routeCoordsRef.current.length > 0) {
+        let currentIndex = 0;
+        const currentLatLng = L.latLng(currentLocation[0], currentLocation[1]);
+        
+        if (isSimulatingRef.current) {
+          currentIndex = simulationStepRef.current;
+        } else {
+          // Find closest point on route to current GPS location
+          let minD = Infinity;
+          routeCoordsRef.current.forEach((coord, i) => {
+             const d = L.latLng(coord).distanceTo(currentLatLng);
+             if (d < minD) { minD = d; currentIndex = i; }
+          });
+        }
+        
+        // Sum the remaining polyline segments
+        let distMeters = 0;
+        for (let i = currentIndex; i < routeCoordsRef.current.length - 1; i++) {
+           distMeters += L.latLng(routeCoordsRef.current[i]).distanceTo(L.latLng(routeCoordsRef.current[i+1]));
+        }
+        setDistanceLeft((distMeters / 1000).toFixed(1));
+      }
+
+    }
+  }, [currentLocation, currentStatus]);
+
+  // Simulation Toggle Handler
+  const toggleSimulation = () => {
+    if (isSimulating) {
+      setIsSimulating(false);
+      isSimulatingRef.current = false;
+      clearInterval(simulationIntervalRef.current);
+      setSpeed(0);
+    } else {
+      if (routeCoordsRef.current.length === 0) {
+        alert("Route not yet loaded. Please wait a second.");
+        return;
+      }
+      setIsSimulating(true);
+      isSimulatingRef.current = true;
+      
+      // Calculate a step size to finish route in ~30-40 steps for a good demo
+      const stepSize = Math.max(1, Math.floor(routeCoordsRef.current.length / 40));
+      
+      simulationIntervalRef.current = setInterval(() => {
+        simulationStepRef.current += stepSize;
+        
+        if (simulationStepRef.current >= routeCoordsRef.current.length) {
+           // Reached destination
+           simulationStepRef.current = routeCoordsRef.current.length - 1;
+           clearInterval(simulationIntervalRef.current);
+           setSpeed(0);
+           setDistanceLeft(0);
+        } else {
+           setSpeed(Math.floor(Math.random() * (65 - 45 + 1) + 45)); // 45-65 km/h
+           // Distance is automatically updated by the currentLocation effect
+        }
+        
+        const nextCoord = routeCoordsRef.current[simulationStepRef.current];
+        setCurrentLocation([nextCoord.lat, nextCoord.lng]);
+        
+      }, 1500); // update every 1.5 seconds
     }
   };
 
@@ -523,39 +786,51 @@ export default function TransporterMissions() {
                 <div className="lg:col-span-2 flex flex-col gap-4">
                   <div className="relative bg-slate-100 p-2 rounded-2xl shadow-sm border border-primary/20 h-[500px] md:h-full min-h-[500px] overflow-hidden">
                     
-                    {/* Interactive OpenStreetMap iframe centered roughly on Algeria (Algiers) */}
-                    <div className="absolute inset-0 z-0 rounded-xl overflow-hidden shadow-inner">
-                       <iframe 
-                         width="100%" 
-                         height="100%" 
-                         frameBorder="0" 
-                         scrolling="no" 
-                         marginHeight="0" 
-                         marginWidth="0" 
-                         src="https://www.openstreetmap.org/export/embed.html?bbox=2.9127502441406254%2C36.67139265215682%2C3.1709289550781254%2C36.79157297838501&amp;layer=mapnik" 
-                         className="w-full h-full object-cover">
-                       </iframe>
-                    </div>
+                    {/* Dynamic Leaflet Map Container */}
+                    <div 
+                      ref={mapRef}
+                      className="absolute inset-0 z-0 rounded-xl overflow-hidden shadow-inner w-full h-full"
+                    ></div>
 
                     {/* Floating Map Info Overlay */}
                     <div className="absolute top-6 left-6 z-10 bg-white/95 backdrop-blur-sm p-4 rounded-xl shadow-xl border border-primary/20 max-w-xs min-w-[200px]">
-                      <div className="flex items-center gap-3 mb-3">
-                        <div className={`size-3 rounded-full ${currentStatus === 'delivered' ? 'bg-slate-400' : 'bg-green-500 animate-pulse'}`}></div>
-                        <span className="text-sm font-bold text-slate-800">Live Tracking</span>
+                      <div className="flex items-center justify-between mb-3">
+                        <div className="flex items-center gap-3">
+                          <div className={`size-3 rounded-full ${currentStatus === 'delivered' ? 'bg-slate-400' : 'bg-green-500 animate-pulse'}`}></div>
+                          <span className="text-sm font-bold text-slate-800">Live Tracking</span>
+                        </div>
+                        
+                        {/* Hidden Simulation Toggle */}
+                        {currentStatus === 'on_way' && (
+                          <button 
+                            onClick={toggleSimulation}
+                            className={`p-1 rounded opacity-30 hover:opacity-100 transition-opacity ${isSimulating ? 'bg-primary text-white' : 'bg-slate-200 text-slate-500'}`}
+                            title="Toggle Demo Simulation"
+                          >
+                            <span className="material-symbols-outlined text-[14px]">motion_photos_auto</span>
+                          </button>
+                        )}
                       </div>
-                      <div className="space-y-2">
-                        <div className="flex justify-between text-xs">
-                          <span className="text-slate-500">Speed</span>
-                          <span className="font-bold text-slate-700">{currentStatus === 'delivered' ? '0' : '45'} mph</span>
+                      
+                      {locationPermissionDenied && currentStatus === 'on_way' ? (
+                        <div className="text-xs text-red-600 bg-red-50 p-2 rounded-lg mt-2 font-medium">
+                          Location access denied. Please enable GPS permissions to broadcast your live position to the buyer.
                         </div>
-                        <div className="flex justify-between text-xs">
-                          <span className="text-slate-500">Distance Left</span>
-                          <span className="font-bold text-slate-700">{currentStatus === 'delivered' ? '0' : '12.4'} km</span>
+                      ) : (
+                        <div className="space-y-2">
+                          <div className="flex justify-between text-xs">
+                            <span className="text-slate-500">Speed</span>
+                            <span className="font-bold text-slate-700">{currentStatus === 'delivered' ? '0' : speed} km/h</span>
+                          </div>
+                          <div className="flex justify-between text-xs">
+                            <span className="text-slate-500">Distance Left</span>
+                            <span className="font-bold text-slate-700">{currentStatus === 'delivered' ? '0' : distanceLeft} km</span>
+                          </div>
+                          <div className="w-full bg-slate-200 h-1.5 rounded-full overflow-hidden mt-2">
+                            <div className={`h-full transition-all duration-1000 ${currentStatus === 'delivered' ? 'w-full bg-green-500' : currentStatus === 'on_way' ? 'w-[65%] bg-primary' : 'w-[10%] bg-orange-400'}`}></div>
+                          </div>
                         </div>
-                        <div className="w-full bg-slate-200 h-1.5 rounded-full overflow-hidden mt-2">
-                          <div className={`h-full transition-all duration-1000 ${currentStatus === 'delivered' ? 'w-full bg-green-500' : currentStatus === 'on_way' ? 'w-[65%] bg-primary' : 'w-[10%] bg-orange-400'}`}></div>
-                        </div>
-                      </div>
+                      )}
                     </div>
 
                   </div>

@@ -26,10 +26,12 @@ import FarmerProfileScreen from '../screens/FarmerProfileScreen';
 import OrderHistoryScreen from '../screens/OrderHistoryScreen';
 
 // Buyer Screens
+import BuyerAnalyticsScreen from '../screens/buyer/BuyerAnalyticsScreen';
 import BuyerDashboardScreen from '../screens/buyer/BuyerDashboardScreen';
 import ProductDetailsScreen from '../screens/buyer/ProductDetailsScreen';
 import CheckoutScreen from '../screens/buyer/CheckoutScreen';
 import BuyerOrdersScreen from '../screens/buyer/BuyerOrdersScreen';
+import BuyerOrderDetailScreen from '../screens/buyer/BuyerOrderDetailScreen';
 
 import { useAuth } from '../context/AuthContext';
 import Header from '../components/Header';
@@ -94,7 +96,8 @@ function BuyerTabs() {
         header: () => <Header />,
         tabBarIcon: ({ focused, color, size }) => {
           let iconName;
-          if (route.name === 'Market') iconName = focused ? 'storefront' : 'storefront-outline';
+          if (route.name === 'Dashboard') iconName = focused ? 'grid' : 'grid-outline';
+          else if (route.name === 'Market') iconName = focused ? 'storefront' : 'storefront-outline';
           else if (route.name === 'Orders') iconName = focused ? 'receipt' : 'receipt-outline';
           else if (route.name === 'Profile') iconName = focused ? 'person' : 'person-outline';
 
@@ -123,6 +126,7 @@ function BuyerTabs() {
         headerShown: true,
       })}
     >
+      <Tab.Screen name="Dashboard" component={BuyerAnalyticsScreen} />
       <Tab.Screen name="Market" component={BuyerDashboardScreen} />
       <Tab.Screen name="Orders" component={BuyerOrdersScreen} options={{ title: 'My Orders' }} />
       <Tab.Screen name="Profile" component={ProfileScreen} />
@@ -214,6 +218,7 @@ export default function AppNavigator() {
             {/* Buyer Specific Stack Screens */}
             <Stack.Screen name="ProductDetails" component={ProductDetailsScreen} />
             <Stack.Screen name="Checkout" component={CheckoutScreen} />
+            <Stack.Screen name="OrderDetail" component={BuyerOrderDetailScreen} />
             <Stack.Screen name="RegisterAnimal" component={RegisterAnimalScreen} options={{ headerShown: false }} />
 
             {/* Farmer Specific Stack Screens */}

@@ -6,13 +6,14 @@ import {
   FlatList,
   ActivityIndicator,
   RefreshControl,
-  SafeAreaView
+  SafeAreaView,
+  TouchableOpacity
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors } from '../../theme/colors';
 import { getBuyerOrders } from '../../api';
 
-export default function BuyerOrdersScreen() {
+export default function BuyerOrdersScreen({ navigation }) {
   const [orders, setOrders] = useState([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -39,7 +40,7 @@ export default function BuyerOrdersScreen() {
   };
 
   const getStatusColor = (status) => {
-    switch (status) {
+    switch (status?.toLowerCase()) {
       case 'pending': return '#F59E0B'; // Orange
       case 'paid': return '#3B82F6'; // Blue
       case 'processing': return '#8B5CF6'; // Purple
@@ -51,12 +52,16 @@ export default function BuyerOrdersScreen() {
   };
 
   const renderOrder = ({ item }) => (
-    <View style={styles.orderCard}>
+    <TouchableOpacity 
+      style={styles.orderCard}
+      onPress={() => navigation.navigate('OrderDetail', { order: item })}
+      activeOpacity={0.7}
+    >
       <View style={styles.orderHeader}>
         <Text style={styles.orderId}>Order #{item.id}</Text>
         <View style={[styles.statusBadge, { backgroundColor: getStatusColor(item.status) + '20' }]}>
           <Text style={[styles.statusText, { color: getStatusColor(item.status) }]}>
-            {item.status.toUpperCase()}
+            {(item.status || 'unknown').toUpperCase()}
           </Text>
         </View>
       </View>
@@ -77,10 +82,13 @@ export default function BuyerOrdersScreen() {
       </View>
 
       <View style={styles.orderFooter}>
-        <Text style={styles.totalLabel}>Total Amount</Text>
-        <Text style={styles.totalValue}>{item.total_amount} DZD</Text>
+        <View>
+          <Text style={styles.totalLabel}>Total Amount</Text>
+          <Text style={styles.totalValue}>{parseFloat(item.total_amount).toLocaleString()} DZD</Text>
+        </View>
+        <Ionicons name="chevron-forward" size={20} color="#CBD5E1" />
       </View>
-    </View>
+    </TouchableOpacity>
   );
 
   return (
