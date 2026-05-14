@@ -205,4 +205,21 @@ export const chatWithAI = async (message, history = []) => {
   return response.data;
 };
 
+export const transcribeAudio = async (audioUri) => {
+  const formData = new FormData();
+  formData.append('audio', {
+    uri: audioUri,
+    name: 'voice.m4a',
+    type: 'audio/m4a',
+  });
+
+  const response = await api.post('/api/chat/transcribe/', formData, {
+    headers: {
+      'Content-Type': 'multipart/form-data',
+    },
+  });
+  return response.data;
+};
+
 export default api;
+

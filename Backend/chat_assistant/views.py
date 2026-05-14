@@ -6,6 +6,7 @@ from rest_framework.response import Response
 from rest_framework.permissions import IsAuthenticated
 from django.conf import settings
 from .ai_service import query_agribot_ai, get_weather
+from .stt_service import transcribe_audio
 from products.models import Product, OfficialPrice, ProductReview
 from django.db.models import Avg, Count, Q
 from django.db.models.functions import Coalesce
@@ -138,3 +139,30 @@ class ChatView(APIView):
             "order_id": order_id,
             "role_context_used": user.role
         })
+
+class TranscribeView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        audio_file = request.FILES.get('audio')
+        if not audio_file:
+            return Response({"error": "No audio file provided"}, status=400)
+
+        # Save temporarily
+        temp_path = os.path.join(settings.MEDIA_ROOT, 'temp_audio.m4a')
+        with open(temp_path, 'wb+') as destination:
+            for chunk in audio_file.chunks():
+                destination.write(chunk)
+
+        try:
+            transcript = transcribe_audio(temp_path)
+            
+            if transcript == "ERROR_MISSING_KEY" or transcript == "ERROR_UNAUTHORIZED":
+                return Response({"transcript": "", "error": "AI API Configuration Issue. Please check your OPENAI_API_KEY."})
+            elif transcript == "ERROR_API_FAILED":
+                return Response({"transcript": "", "error": "Transcription failed. Please try again or type your message."})
+            
+            return Response({"transcript": transcript})
+        finally:
+            if os.path.exists(temp_path):
+                os.remove(temp_path)

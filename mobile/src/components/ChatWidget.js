@@ -8,14 +8,21 @@ import {
   FlatList,
   KeyboardAvoidingView,
   Platform,
-  ActivityIndicator,
+  SafeAreaView,
+  Animated,
+  Easing,
+  Alert,
   Modal,
-  SafeAreaView
+  ActivityIndicator
 } from 'react-native';
+import { Audio } from 'expo-av';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors } from '../theme/colors';
 import Svg, { Rect, Circle, Path } from 'react-native-svg';
-import { chatWithAI } from '../api';
+import { chatWithAI, transcribeAudio } from '../api';
+import { useAuth } from '../context/AuthContext';
+import * as WebBrowser from 'expo-web-browser';
+import { WebView } from 'react-native-webview';
 
 const FarmerBotIcon = ({ size = 24, color = "#FFF" }) => (
   <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
@@ -29,17 +36,224 @@ const FarmerBotIcon = ({ size = 24, color = "#FFF" }) => (
 );
 
 export default function ChatWidget() {
+  const { userInfo } = useAuth();
   const [isOpen, setIsOpen] = useState(false);
   const [messages, setMessages] = useState([
     {
       id: '1',
       sender: 'bot',
-      text: 'Hello! I am AgriBot, your smart assistant. How can I help you today?',
+      text: userInfo?.role === 'farmer' 
+        ? `Hello ${userInfo?.full_name?.split(' ')[0] || 'Farmer'}! I am AgriBot. Need help with weather forecasts, market prices, or logistics?`
+        : 'Hello! I am AgriBot, your smart assistant. How can I help you today?',
     },
   ]);
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
+  const [transcribing, setTranscribing] = useState(false);
+  const [recording, setRecording] = useState(null);
+  const [isRecording, setIsRecording] = useState(false);
+  const [currentLang, setCurrentLang] = useState('ar-DZ'); // ar-DZ, fr-FR, en-US
+  const [webViewKey, setWebViewKey] = useState(0);
+  const pulseAnim = useRef(new Animated.Value(1)).current;
+  const recognitionRef = useRef(null);
+  const webViewRef = useRef(null);
   const flatListRef = useRef(null);
+
+  useEffect(() => {
+    if (Platform.OS === 'web') {
+      const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (SpeechRecognition) {
+        recognitionRef.current = new SpeechRecognition();
+        recognitionRef.current.continuous = false; // Optimized for Mobile Chrome
+        recognitionRef.current.interimResults = true;
+        recognitionRef.current.lang = currentLang;
+
+        recognitionRef.current.onresult = (event) => {
+          let interimTranscript = '';
+          let finalTranscript = '';
+
+          for (let i = event.resultIndex; i < event.results.length; ++i) {
+            const transcript = event.results[i][0].transcript;
+            if (event.results[i].isFinal) {
+              finalTranscript += transcript;
+            } else {
+              interimTranscript += transcript;
+            }
+          }
+          
+          // Real-time population
+          if (finalTranscript) {
+            setInput(prev => prev + finalTranscript);
+          }
+          // Note: Interim results can be displayed elsewhere if needed
+        };
+
+        recognitionRef.current.onend = () => setIsRecording(false);
+        recognitionRef.current.onerror = () => setIsRecording(false);
+      }
+    }
+  }, []);
+
+  // Update language dynamically
+  useEffect(() => {
+    if (recognitionRef.current) {
+      recognitionRef.current.lang = currentLang;
+    }
+  }, [currentLang]);
+
+  const cycleLanguage = () => {
+    const langs = ['ar-DZ', 'fr-FR', 'en-US'];
+    const nextIndex = (langs.indexOf(currentLang) + 1) % langs.length;
+    setCurrentLang(langs[nextIndex]);
+  };
+
+  useEffect(() => {
+    if (isRecording) {
+      Animated.loop(
+        Animated.sequence([
+          Animated.timing(pulseAnim, {
+            toValue: 1.5,
+            duration: 500,
+            easing: Easing.inOut(Easing.ease),
+            useNativeDriver: true,
+          }),
+          Animated.timing(pulseAnim, {
+            toValue: 1,
+            duration: 500,
+            easing: Easing.inOut(Easing.ease),
+            useNativeDriver: true,
+          }),
+        ])
+      ).start();
+    } else {
+      pulseAnim.setValue(1);
+    }
+  }, [isRecording]);
+
+  const toggleListening = async () => {
+    if (isRecording) {
+      if (Platform.OS === 'web') {
+        recognitionRef.current?.stop();
+      } else {
+        webViewRef.current?.injectJavaScript('window.stopRecognition();');
+      }
+      setIsRecording(false);
+    } else {
+      if (Platform.OS === 'web') {
+        if (!recognitionRef.current) {
+          Alert.alert("Error", "Speech recognition not supported in this browser.");
+          return;
+        }
+        recognitionRef.current.lang = currentLang;
+        setInput('');
+        recognitionRef.current.start();
+        setIsRecording(true);
+      } else {
+        // Native: Use WebView Bridge
+        setInput('');
+        setIsRecording(true);
+        webViewRef.current?.injectJavaScript(`window.startRecognition("${currentLang}");`);
+      }
+    }
+  };
+
+  const handleWebViewMessage = (event) => {
+    try {
+      const data = JSON.parse(event.nativeEvent.data);
+      if (data.type === 'transcript') {
+        setInput(prev => prev + data.text);
+      } else if (data.type === 'error') {
+        console.error('WebView Speech Error:', data.message);
+        setIsRecording(false);
+      } else if (data.type === 'end') {
+        setIsRecording(false);
+      }
+    } catch (e) {
+      console.error('WebView Message Parse Error:', e);
+    }
+  };
+
+  const webViewHtml = `
+    <!DOCTYPE html>
+    <html>
+      <head>
+        <meta charset="utf-8">
+      </head>
+      <body>
+        <script>
+          const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+          let recognition;
+
+          if (SpeechRecognition) {
+            recognition = new SpeechRecognition();
+            recognition.continuous = false;
+            recognition.interimResults = true;
+
+            recognition.onresult = (event) => {
+              let finalTranscript = '';
+              for (let i = event.resultIndex; i < event.results.length; ++i) {
+                if (event.results[i].isFinal) {
+                  finalTranscript += event.results[i][0].transcript;
+                }
+              }
+              if (finalTranscript) {
+                window.ReactNativeWebView.postMessage(JSON.stringify({
+                  type: 'transcript',
+                  text: finalTranscript
+                }));
+              }
+            };
+
+            recognition.onend = () => {
+              window.ReactNativeWebView.postMessage(JSON.stringify({ type: 'end' }));
+            };
+
+            recognition.onerror = (event) => {
+              window.ReactNativeWebView.postMessage(JSON.stringify({
+                type: 'error',
+                message: event.error
+              }));
+            };
+          }
+
+          window.startRecognition = (lang) => {
+            if (recognition) {
+              recognition.lang = lang;
+              recognition.start();
+            }
+          };
+
+          window.stopRecognition = () => {
+            if (recognition) {
+              recognition.stop();
+            }
+          };
+        </script>
+      </body>
+    </html>
+  `;
+
+  const handleAutoSendMessage = async (text) => {
+    const userMsg = { id: Date.now().toString(), sender: 'user', text };
+    setMessages(prev => [...prev, userMsg]);
+    
+    try {
+      const history = messages.slice(-5).map(m => ({
+        role: m.sender === 'user' ? 'user' : 'assistant',
+        content: m.text
+      }));
+      const response = await chatWithAI(text, history);
+      const botMsg = {
+        id: (Date.now() + 1).toString(),
+        sender: 'bot',
+        text: response.response,
+        checkout_url: response.checkout_url
+      };
+      setMessages(prev => [...prev, botMsg]);
+    } catch (error) {
+      console.error('Auto send error:', error);
+    }
+  };
 
   const sendMessage = async () => {
     if (!input.trim() || loading) return;
@@ -66,6 +280,7 @@ export default function ChatWidget() {
         id: (Date.now() + 1).toString(),
         sender: 'bot',
         text: response.response,
+        checkout_url: response.checkout_url
       };
       setMessages(prev => [...prev, botMsg]);
     } catch (error) {
@@ -102,6 +317,16 @@ export default function ChatWidget() {
         ]}>
           {item.text}
         </Text>
+        
+        {item.checkout_url && (
+          <TouchableOpacity 
+            style={styles.payBtn}
+            onPress={() => WebBrowser.openBrowserAsync(item.checkout_url)}
+          >
+            <Ionicons name="card-outline" size={18} color="#FFF" />
+            <Text style={styles.payBtnText}>Complete Payment</Text>
+          </TouchableOpacity>
+        )}
       </View>
     </View>
   );
@@ -128,7 +353,7 @@ export default function ChatWidget() {
         <SafeAreaView style={styles.modalContainer}>
           <KeyboardAvoidingView 
             style={{ flex: 1 }} 
-            behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+            behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
             keyboardVerticalOffset={Platform.OS === 'ios' ? 0 : 0}
           >
             {/* Header */}
@@ -155,18 +380,49 @@ export default function ChatWidget() {
               keyExtractor={item => item.id}
               renderItem={renderMessage}
               contentContainerStyle={styles.listContent}
-              ListFooterComponent={loading && (
+              ListFooterComponent={(loading || transcribing) && (
                 <View style={styles.loadingBubble}>
-                  <ActivityIndicator size="small" color={Colors.primary} />
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                    <ActivityIndicator size="small" color={Colors.primary} />
+                    {transcribing && (
+                      <Text style={{ fontSize: 12, color: '#64748B', fontStyle: 'italic' }}>
+                        AgriBot is listening/transcribing...
+                      </Text>
+                    )}
+                  </View>
                 </View>
               )}
             />
 
             {/* Input Area */}
             <View style={styles.inputContainer}>
+              <View style={{ alignItems: 'center' }}>
+                <TouchableOpacity 
+                  style={[styles.micButton, isRecording && styles.micButtonActive]}
+                  onPress={toggleListening}
+                >
+                  {isRecording ? (
+                    <Animated.View style={{ transform: [{ scale: pulseAnim }] }}>
+                      <Ionicons name="mic" size={24} color="#EF4444" />
+                    </Animated.View>
+                  ) : (
+                    <Ionicons name="mic-outline" size={24} color={Colors.primary} />
+                  )}
+                </TouchableOpacity>
+                <TouchableOpacity 
+                  onPress={cycleLanguage} 
+                  style={[styles.langBadge, { backgroundColor: isRecording ? '#CBD5E1' : Colors.primary }]}
+                  disabled={isRecording}
+                >
+                  <Text style={styles.langText}>
+                    {currentLang === 'ar-DZ' ? 'AR' : currentLang === 'fr-FR' ? 'FR' : 'EN'}
+                  </Text>
+                </TouchableOpacity>
+              </View>
+
               <TextInput
                 style={styles.textInput}
-                placeholder="Ask AgriBot something..."
+                placeholder={isRecording ? "Listening..." : "Ask AgriBot something..."}
                 value={input}
                 onChangeText={setInput}
                 multiline
@@ -176,15 +432,33 @@ export default function ChatWidget() {
                 onPress={sendMessage}
                 disabled={!input.trim() || loading}
               >
-                <Ionicons name="send" size={20} color="#FFF" />
+                {loading ? (
+                  <ActivityIndicator size="small" color="#FFF" />
+                ) : (
+                  <Ionicons name="send" size={20} color="#FFF" />
+                )}
               </TouchableOpacity>
             </View>
           </KeyboardAvoidingView>
         </SafeAreaView>
+
+        {/* Hidden WebView Bridge for Free STT on Native */}
+        {Platform.OS !== 'web' && (
+          <View style={{ height: 0, width: 0, opacity: 0 }}>
+            <WebView
+              ref={webViewRef}
+              key={webViewKey}
+              source={{ html: webViewHtml }}
+              onMessage={handleWebViewMessage}
+              javaScriptEnabled={true}
+              originWhitelist={['*']}
+            />
+          </View>
+        )}
       </Modal>
     </>
   );
-}
+};
 
 const styles = StyleSheet.create({
   fab: {
@@ -305,6 +579,21 @@ const styles = StyleSheet.create({
     color: '#1E293B',
     fontWeight: '500',
   },
+  payBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#10B981',
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+    borderRadius: 10,
+    marginTop: 10,
+    gap: 8,
+  },
+  payBtnText: {
+    color: '#FFF',
+    fontSize: 14,
+    fontWeight: '700',
+  },
   loadingBubble: {
     alignSelf: 'flex-start',
     backgroundColor: '#FFF',
@@ -316,13 +605,45 @@ const styles = StyleSheet.create({
     marginBottom: 15,
   },
   inputContainer: {
-    padding: 15,
+    padding: 12,
     backgroundColor: '#FFF',
     borderTopWidth: 1,
     borderTopColor: '#E2E8F0',
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
+    gap: 8,
+  },
+  micButton: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: '#F1F5F9',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  langBadge: {
+    marginTop: 6,
+    backgroundColor: Colors.primary,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 6,
+    minWidth: 40,
+    alignItems: 'center',
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.2,
+    shadowRadius: 1.41,
+    elevation: 2,
+  },
+  langText: {
+    color: '#FFF',
+    fontSize: 11,
+    fontWeight: 'bold',
+  },
+  micButtonActive: {
+    backgroundColor: '#FEE2E2',
+    borderWidth: 1,
+    borderColor: '#EF4444',
   },
   textInput: {
     flex: 1,

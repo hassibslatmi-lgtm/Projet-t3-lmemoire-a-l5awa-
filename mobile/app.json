@@ -19,7 +19,8 @@
         {
           "cameraPermission": "Allow camera access"
         }
-      ]
+      ],
+      "expo-web-browser"
     ]
   }
 }

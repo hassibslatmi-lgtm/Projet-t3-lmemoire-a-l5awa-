@@ -13,6 +13,7 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors } from '../theme/colors';
+import AgriGovLogo from '../components/AgriGovLogo';
 import { 
   getFarmerStats, 
   getFarmerOrders, 
@@ -69,114 +70,119 @@ export default function FarmerDashboardScreen({ navigation }) {
   }
 
   return (
-    <ScrollView 
-      style={styles.container}
-      refreshControl={
-        <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={Colors.primary} />
-      }
-    >
-      <StatusBar barStyle="dark-content" />
-      
-      {/* 1. Welcome Banner */}
-      <LinearGradient
-        colors={[Colors.primary, '#1F3F1B']}
-        start={{ x: 0, y: 0 }}
-        end={{ x: 1, y: 1 }}
-        style={styles.welcomeCard}
+    <View style={styles.container}>
+      <ScrollView 
+        refreshControl={
+          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={Colors.primary} />
+        }
       >
-        <View>
-          <Text style={styles.welcomeText}>Welcome back,</Text>
-          <Text style={styles.nameText}>{profile?.full_name?.split(' ')[0] || 'Farmer'}!</Text>
-          <View style={styles.dateContainer}>
-            <Ionicons name="calendar-outline" size={14} color="rgba(255,255,255,0.7)" />
-            <Text style={styles.dateText}>
-              {new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })}
-            </Text>
+        <StatusBar barStyle="dark-content" />
+        
+        {/* 1. Welcome Banner */}
+        <LinearGradient
+          colors={[Colors.primary, '#1F3F1B']}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
+          style={styles.welcomeCard}
+        >
+          <View>
+            <Text style={styles.welcomeText}>Welcome back,</Text>
+            <Text style={styles.nameText}>{profile?.full_name?.split(' ')[0] || 'Farmer'}!</Text>
+            <View style={styles.dateContainer}>
+              <Ionicons name="calendar-outline" size={14} color="rgba(255,255,255,0.7)" />
+              <Text style={styles.dateText}>
+                {new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })}
+              </Text>
+            </View>
           </View>
-        </View>
-        <View style={styles.avatarContainer}>
-          <Image 
-            source={{ uri: fixImageUrl(profile?.profile_photo_url || profile?.profile_photo) }} 
-            style={styles.avatar} 
+          <View style={styles.avatarContainer}>
+            <View style={{ position: 'absolute', right: -20, top: -20, opacity: 0.1 }}>
+              <AgriGovLogo size={60} variant="light" showText={false} />
+            </View>
+            <Image 
+              source={{ uri: fixImageUrl(profile?.profile_photo_url || profile?.profile_photo) }} 
+              style={styles.avatar} 
+            />
+          </View>
+        </LinearGradient>
+
+        {/* 2. Stat Cards */}
+        <View style={styles.statsGrid}>
+          <StatCard 
+            icon="cube" 
+            label="Total Products" 
+            value={stats?.total_products || 0} 
+            color="#3B82F6" 
+            bgColor="#EFF6FF"
+          />
+          <StatCard 
+            icon="cart" 
+            label="Total Orders" 
+            value={stats?.total_orders || 0} 
+            color="#8B5CF6" 
+            bgColor="#F5F3FF"
+          />
+          <StatCard 
+            icon="cash" 
+            label="Total Revenue" 
+            value={`${stats?.total_revenue || 0} DZD`} 
+            color="#10B981" 
+            bgColor="#ECFDF5"
           />
         </View>
-      </LinearGradient>
 
-      {/* 2. Stat Cards */}
-      <View style={styles.statsGrid}>
-        <StatCard 
-          icon="cube" 
-          label="Total Products" 
-          value={stats?.total_products || 0} 
-          color="#3B82F6" 
-          bgColor="#EFF6FF"
-        />
-        <StatCard 
-          icon="cart" 
-          label="Total Orders" 
-          value={stats?.total_orders || 0} 
-          color="#8B5CF6" 
-          bgColor="#F5F3FF"
-        />
-        <StatCard 
-          icon="cash" 
-          label="Total Revenue" 
-          value={`${stats?.total_revenue || 0} DZD`} 
-          color="#10B981" 
-          bgColor="#ECFDF5"
-        />
-      </View>
-
-      {/* 3. Recent Products */}
-      <View style={styles.section}>
-        <View style={styles.sectionHeader}>
-          <Text style={styles.sectionTitle}>Recent Products</Text>
-          <TouchableOpacity onPress={() => navigation.navigate('FarmerProducts')}>
-            <Text style={styles.viewAll}>View All</Text>
-          </TouchableOpacity>
-        </View>
-        {products.slice(0, 3).map((item) => (
-          <View key={item.id} style={styles.listItem}>
-            <Image source={{ uri: fixImageUrl(item.image) }} style={styles.itemImage} />
-            <View style={styles.itemInfo}>
-              <Text style={styles.itemName}>{item.name}</Text>
-              <Text style={styles.itemSubtitle}>{new Date(item.created_at).toLocaleDateString()}</Text>
-            </View>
-            <Text style={styles.itemValue}>{item.quantity} KG</Text>
+        {/* 3. Recent Products */}
+        <View style={styles.section}>
+          <View style={styles.sectionHeader}>
+            <Text style={styles.sectionTitle}>Recent Products</Text>
+            <TouchableOpacity onPress={() => navigation.navigate('FarmerProducts')}>
+              <Text style={styles.viewAll}>View All</Text>
+            </TouchableOpacity>
           </View>
-        ))}
-      </View>
-
-      {/* 4. Recent Orders */}
-      <View style={styles.section}>
-        <View style={styles.sectionHeader}>
-          <Text style={styles.sectionTitle}>Recent Orders</Text>
-          <TouchableOpacity onPress={() => navigation.navigate('OrderHistory')}>
-            <Text style={styles.viewAll}>View All</Text>
-          </TouchableOpacity>
+          {products.slice(0, 3).map((item) => (
+            <View key={item.id} style={styles.listItem}>
+              <Image source={{ uri: fixImageUrl(item.image) }} style={styles.itemImage} />
+              <View style={styles.itemInfo}>
+                <Text style={styles.itemName}>{item.name}</Text>
+                <Text style={styles.itemSubtitle}>{new Date(item.created_at).toLocaleDateString()}</Text>
+              </View>
+              <Text style={styles.itemValue}>{item.quantity} KG</Text>
+            </View>
+          ))}
         </View>
-        {orders.slice(0, 3).map((item) => (
-          <View key={item.id} style={styles.listItem}>
-            <View style={styles.orderIcon}>
-              <Ionicons name="receipt-outline" size={20} color={Colors.primary} />
-            </View>
-            <View style={styles.itemInfo}>
-              <Text style={styles.itemName}>Order #{item.id}</Text>
-              <Text style={styles.itemSubtitle}>{item.buyer_name}</Text>
-            </View>
-            <View style={styles.itemRight}>
-              <Text style={styles.itemValue}>{item.total_amount} DZD</Text>
-              <View style={[styles.statusBadge, { backgroundColor: getStatusColor(item.status) + '20' }]}>
-                <Text style={[styles.statusText, { color: getStatusColor(item.status) }]}>{item.status}</Text>
+
+        {/* 4. Recent Orders */}
+        <View style={styles.section}>
+          <View style={styles.sectionHeader}>
+            <Text style={styles.sectionTitle}>Recent Orders</Text>
+            <TouchableOpacity onPress={() => navigation.navigate('OrderHistory')}>
+              <Text style={styles.viewAll}>View All</Text>
+            </TouchableOpacity>
+          </View>
+          {orders.slice(0, 3).map((item) => (
+            <View key={item.id} style={styles.listItem}>
+              <View style={styles.orderIcon}>
+                <Ionicons name="receipt-outline" size={20} color={Colors.primary} />
+              </View>
+              <View style={styles.itemInfo}>
+                <Text style={styles.itemName}>Order #{item.id}</Text>
+                <Text style={styles.itemSubtitle}>{item.buyer_name}</Text>
+              </View>
+              <View style={styles.itemRight}>
+                <Text style={styles.itemValue}>{item.total_amount} DZD</Text>
+                <View style={[styles.statusBadge, { backgroundColor: getStatusColor(item.status) + '20' }]}>
+                  <Text style={[styles.statusText, { color: getStatusColor(item.status) }]}>{item.status}</Text>
+                </View>
               </View>
             </View>
-          </View>
-        ))}
-      </View>
+          ))}
+        </View>
 
-      <View style={{ height: 40 }} />
+        <View style={{ height: 100 }} />
+      </ScrollView>
       <ChatWidget />
-    </ScrollView>
+    </View>
+
   );
 }
 

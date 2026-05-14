@@ -1,6 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
 import axios from 'axios';
-import { X, Send, User, ChevronDown } from 'lucide-react';
+import { X, Send, User, ChevronDown, Mic, MicOff } from 'lucide-react';
 
 const FarmerBotIcon = ({ size = 24, className = "" }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
@@ -26,7 +26,61 @@ const ChatWidget = ({ role = "BUYER" }) => {
   ]);
   const [inputMessage, setInputMessage] = useState('');
   const [isLoading, setIsLoading] = useState(false);
+  const [isListening, setIsListening] = useState(false);
+  const [currentLang, setCurrentLang] = useState('ar-DZ');
+  const recognitionRef = useRef(null);
   const messagesEndRef = useRef(null);
+
+  useEffect(() => {
+    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (SpeechRecognition) {
+      recognitionRef.current = new SpeechRecognition();
+      recognitionRef.current.continuous = true;
+      recognitionRef.current.interimResults = true;
+      recognitionRef.current.lang = currentLang;
+
+      recognitionRef.current.onresult = (event) => {
+        let finalTranscript = '';
+        for (let i = event.resultIndex; i < event.results.length; ++i) {
+          if (event.results[i].isFinal) {
+            finalTranscript += event.results[i][0].transcript;
+          }
+        }
+        if (finalTranscript) {
+          setInputMessage(prev => prev + finalTranscript);
+        }
+      };
+
+      recognitionRef.current.onend = () => setIsListening(false);
+      recognitionRef.current.onerror = () => setIsListening(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (recognitionRef.current) {
+      recognitionRef.current.lang = currentLang;
+    }
+  }, [currentLang]);
+
+  const cycleLanguage = () => {
+    const langs = ['ar-DZ', 'fr-FR', 'en-US'];
+    const nextIndex = (langs.indexOf(currentLang) + 1) % langs.length;
+    setCurrentLang(langs[nextIndex]);
+  };
+
+  const toggleListening = () => {
+    if (isListening) {
+      recognitionRef.current?.stop();
+    } else {
+      if (!recognitionRef.current) {
+        alert("Speech Recognition is not supported in this browser.");
+        return;
+      }
+      setInputMessage('');
+      recognitionRef.current.start();
+      setIsListening(true);
+    }
+  };
 
   const toggleChat = () => setIsOpen(!isOpen);
 
@@ -186,26 +240,48 @@ const ChatWidget = ({ role = "BUYER" }) => {
 
           {/* Input Area */}
           <form onSubmit={handleSendMessage} className="p-3 bg-white border-t border-gray-100">
-            <div className="relative flex items-center">
-              <input
-                type="text"
-                value={inputMessage}
-                onChange={(e) => setInputMessage(e.target.value)}
-                placeholder="Ask AgriBot something..."
-                className="w-full pl-4 pr-12 py-3 bg-gray-50 border border-gray-200 rounded-full focus:outline-none focus:border-green-500 focus:ring-1 focus:ring-green-500 transition-all text-sm"
-                disabled={isLoading}
-              />
-              <button
-                type="submit"
-                disabled={!inputMessage.trim() || isLoading}
-                className={`absolute right-1 w-10 h-10 flex items-center justify-center rounded-full transition-all ${
-                  inputMessage.trim() && !isLoading 
-                    ? 'bg-green-600 text-white hover:bg-green-700 shadow-md transform hover:scale-105' 
-                    : 'bg-gray-200 text-gray-400 cursor-not-allowed'
-                }`}
-              >
-                <Send size={18} className={inputMessage.trim() && !isLoading ? 'ml-1' : ''} />
-              </button>
+            <div className="relative flex items-center gap-2">
+              <div className="flex flex-col items-center gap-1">
+                <button
+                  type="button"
+                  onClick={toggleListening}
+                  className={`flex-shrink-0 w-10 h-10 flex items-center justify-center rounded-full transition-all ${
+                    isListening 
+                      ? 'bg-red-100 text-red-600 animate-pulse' 
+                      : 'bg-gray-100 text-gray-500 hover:bg-gray-200'
+                  }`}
+                >
+                  {isListening ? <MicOff size={18} /> : <Mic size={18} />}
+                </button>
+                <button 
+                  type="button"
+                  onClick={cycleLanguage}
+                  className="px-2 py-0.5 bg-green-100 text-green-700 text-[10px] font-bold rounded uppercase hover:bg-green-200 transition-colors"
+                >
+                  {currentLang.split('-')[0]}
+                </button>
+              </div>
+              <div className="relative flex-1 flex items-center">
+                <input
+                  type="text"
+                  value={inputMessage}
+                  onChange={(e) => setInputMessage(e.target.value)}
+                  placeholder={isListening ? "Listening..." : "Ask AgriBot something..."}
+                  className="w-full pl-4 pr-12 py-3 bg-gray-50 border border-gray-200 rounded-full focus:outline-none focus:border-green-500 focus:ring-1 focus:ring-green-500 transition-all text-sm"
+                  disabled={isLoading}
+                />
+                <button
+                  type="submit"
+                  disabled={!inputMessage.trim() || isLoading}
+                  className={`absolute right-1 w-10 h-10 flex items-center justify-center rounded-full transition-all ${
+                    inputMessage.trim() && !isLoading 
+                      ? 'bg-green-600 text-white hover:bg-green-700 shadow-md transform hover:scale-105' 
+                      : 'bg-gray-200 text-gray-400 cursor-not-allowed'
+                  }`}
+                >
+                  <Send size={18} className={inputMessage.trim() && !isLoading ? 'ml-1' : ''} />
+                </button>
+              </div>
             </div>
           </form>
         </div>

@@ -8,6 +8,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '../context/AuthContext';
 import { Colors } from '../theme/colors';
 import { getTransporterStats } from '../api';
+import AgriGovLogo from '../components/AgriGovLogo';
 
 const { width } = Dimensions.get('window');
 const PRIMARY   = Colors.primary || '#16a34a';
@@ -199,7 +200,7 @@ export default function DashboardScreen({ navigation }) {
             </View>
           </View>
           <View style={styles.heroRight}>
-            <Ionicons name="leaf" size={64} color="rgba(255,255,255,0.12)" />
+            <AgriGovLogo size={48} variant="light" showText={false} />
           </View>
         </LinearGradient>
 

@@ -16,6 +16,7 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors } from '../theme/colors';
+import AgriGovLogo from '../components/AgriGovLogo';
 import api from '../api';
 
 const { width } = Dimensions.get('window');
@@ -153,10 +154,7 @@ export default function SignupScreen({ navigation }) {
         >
           {/* Header Section */}
           <View style={styles.header}>
-            <View style={styles.logoContainer}>
-              <Ionicons name="leaf" size={40} color="#fff" />
-            </View>
-            <Text style={styles.brandName}>AgriGov</Text>
+            <AgriGovLogo size={28} variant="dark" />
             <Text style={styles.tagline}>Join our network</Text>
           </View>
 

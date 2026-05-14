@@ -14,6 +14,8 @@ import { Ionicons } from '@expo/vector-icons';
 import { Colors } from '../theme/colors';
 import { getAnimals } from '../api';
 import { LinearGradient } from 'expo-linear-gradient';
+import ChatWidget from '../components/ChatWidget';
+
 
 const { width } = Dimensions.get('window');
 
@@ -143,6 +145,8 @@ export default function LivestockDashboardScreen({ navigation }) {
       >
         <Ionicons name="add" size={32} color="#FFF" />
       </TouchableOpacity>
+
+      <ChatWidget />
     </View>
   );
 }

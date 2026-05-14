@@ -25,6 +25,8 @@ import {
   getOfficialProducts,
   fixImageUrl,
 } from '../api';
+import ChatWidget from '../components/ChatWidget';
+
 
 export default function FarmerProductsScreen({ navigation }) {
   const [products, setProducts] = useState([]);
@@ -330,6 +332,7 @@ export default function FarmerProductsScreen({ navigation }) {
   return (
     <>
       {view === 'list' ? renderList() : renderForm()}
+      <ChatWidget />
 
       {/* Official Product Modal */}
       <Modal visible={pickerModalVisible} animationType="slide" transparent={true}>

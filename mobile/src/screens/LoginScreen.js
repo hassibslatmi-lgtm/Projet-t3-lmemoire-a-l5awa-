@@ -14,6 +14,7 @@ import {
 import { useAuth } from '../context/AuthContext';
 import { Colors } from '../theme/colors';
 import { Ionicons } from '@expo/vector-icons';
+import { MaterialIcons } from '@expo/vector-icons';
 
 export default function LoginScreen({ navigation }) {
   const [email, setEmail] = useState('');
@@ -28,18 +29,20 @@ export default function LoginScreen({ navigation }) {
     }
     setLoading(true);
     
+    const cleanEmail = email.trim();
     // Diagnostic log
-    console.log(`Attempting login to: ${email} at http://192.168.1.12:8000/users/login/`);
+    console.log(`Attempting login to: ${cleanEmail} at http://192.168.1.8:8000/users/login/`);
 
     try {
-      await login(email, password);
+      await login(cleanEmail, password);
     } catch (e) {
       console.error('Login Error Object:', e);
       
       let errorMessage = e.message;
       if (e.response) {
         // Server responded with a status code outside the 2xx range
-        errorMessage = `Server Error (${e.response.status}): ${JSON.stringify(e.response.data)}`;
+        const serverError = e.response.data?.error || e.response.data?.message || JSON.stringify(e.response.data);
+        errorMessage = `${serverError}`;
       } else if (e.request) {
         // Request was made but no response was received
         errorMessage = 'Network Error: No response from server. Check IP, Firewall, and Cleartext permissions.';
@@ -47,10 +50,10 @@ export default function LoginScreen({ navigation }) {
         // Diagnostic fetch test
         try {
           console.log('Running diagnostic fetch test...');
-          const test = await fetch('http://192.168.1.12:8000/users/login/', {
+          const test = await fetch('http://192.168.1.8:8000/users/login/', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ email, password })
+            body: JSON.stringify({ email: cleanEmail, password })
           });
           console.log('Fetch test status:', test.status);
         } catch (fetchErr) {
@@ -70,10 +73,12 @@ export default function LoginScreen({ navigation }) {
       style={styles.container}
     >
       <View style={styles.header}>
-        <View style={styles.logoContainer}>
-          <Ionicons name="leaf" size={48} color="#fff" />
+        {/* Icon badge - matches the web version's circular badge */}
+        <View style={styles.logoBadge}>
+          <MaterialIcons name="agriculture" size={40} color="#FFFFFF" />
         </View>
-        <Text style={styles.title}>AgriGov</Text>
+        {/* Brand name - dark green on white, fully opaque */}
+        <Text style={styles.brandName}>AgriGov</Text>
         <Text style={styles.subtitle}>Unified Access Portal</Text>
       </View>
 
@@ -137,27 +142,33 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginBottom: 48,
   },
-  logoContainer: {
+  logoBadge: {
+    width: 80,
+    height: 80,
+    borderRadius: 24,
     backgroundColor: Colors.primary,
-    padding: 16,
-    borderRadius: 16,
+    justifyContent: 'center',
+    alignItems: 'center',
     marginBottom: 16,
-    elevation: 4,
-    shadowColor: Colors.shadow,
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.2,
-    shadowRadius: 4,
+    elevation: 8,
+    shadowColor: Colors.primary,
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.35,
+    shadowRadius: 10,
   },
-  title: {
-    fontSize: 32,
+  brandName: {
+    fontSize: 34,
     fontWeight: '900',
     color: Colors.primary,
-    letterSpacing: -1,
+    letterSpacing: 1,
+    textTransform: 'uppercase',
+    marginBottom: 4,
   },
   subtitle: {
-    fontSize: 16,
+    fontSize: 15,
     color: Colors.onSurfaceVariant,
-    marginTop: 4,
+    fontWeight: '500',
+    marginTop: 0,
   },
   form: {
     width: '100%',

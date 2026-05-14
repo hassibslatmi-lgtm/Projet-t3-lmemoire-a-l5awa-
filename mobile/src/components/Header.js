@@ -4,6 +4,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
 import { Colors } from '../theme/colors';
 import { getUserProfile } from '../api';
+import AgriGovLogo from './AgriGovLogo';
 
 export default function Header() {
   const navigation = useNavigation();
@@ -35,10 +36,7 @@ export default function Header() {
     <View style={styles.safeArea}>
       <View style={styles.header}>
         <View style={styles.left}>
-          <View style={styles.logoContainer}>
-            <Ionicons name="leaf" size={26} color={Colors.primary} />
-          </View>
-          <Text style={styles.brandName}>AgriGov</Text>
+          <AgriGovLogo size={20} variant="dark" />
         </View>
         
         <View style={styles.right}>
