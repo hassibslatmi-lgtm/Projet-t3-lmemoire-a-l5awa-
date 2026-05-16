@@ -15,6 +15,7 @@ import { useAuth } from '../context/AuthContext';
 import { Colors } from '../theme/colors';
 import { Ionicons } from '@expo/vector-icons';
 import { MaterialIcons } from '@expo/vector-icons';
+import AgriGovLogo from '../components/AgriGovLogo';
 
 export default function LoginScreen({ navigation }) {
   const [email, setEmail] = useState('');
@@ -73,11 +74,10 @@ export default function LoginScreen({ navigation }) {
       style={styles.container}
     >
       <View style={styles.header}>
-        {/* Icon badge - matches the web version's circular badge */}
-        <View style={styles.logoBadge}>
-          <MaterialIcons name="agriculture" size={40} color="#FFFFFF" />
+        {/* Using the standard AgriGovLogo component for consistency */}
+        <View style={styles.logoContainer}>
+          <AgriGovLogo size={40} variant="dark" showText={false} />
         </View>
-        {/* Brand name - dark green on white, fully opaque */}
         <Text style={styles.brandName}>AgriGov</Text>
         <Text style={styles.subtitle}>Unified Access Portal</Text>
       </View>
@@ -142,19 +142,14 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginBottom: 48,
   },
-  logoBadge: {
-    width: 80,
-    height: 80,
-    borderRadius: 24,
-    backgroundColor: Colors.primary,
-    justifyContent: 'center',
-    alignItems: 'center',
+  logoContainer: {
     marginBottom: 16,
-    elevation: 8,
+    // Add shadow to the container itself for depth
     shadowColor: Colors.primary,
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.35,
-    shadowRadius: 10,
+    shadowOffset: { width: 0, height: 10 },
+    shadowOpacity: 0.3,
+    shadowRadius: 15,
+    elevation: 10,
   },
   brandName: {
     fontSize: 34,

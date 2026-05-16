@@ -59,7 +59,7 @@ export default function FarmerManageProducts() {
   // --- Helper: Get Full Image URL ---
   const getFullImageUrl = (path) => {
     if (!path) return 'https://via.placeholder.com/150';
-    if (path.startsWith('http') || path.startsWith('data:')) return path;
+    if (path.startsWith('http') || path.startsWith('data:') || path.startsWith('blob:')) return path;
     return `http://localhost:8000${path}`;
   };
 
@@ -161,6 +161,7 @@ export default function FarmerManageProducts() {
       image: product.image,
       imageFile: null
     });
+    // We don't change view to 'edit' here because we use a Modal now
   };
 
   const handleSaveOrUpdate = async () => {
@@ -422,7 +423,7 @@ export default function FarmerManageProducts() {
             </h3>
             <div onClick={() => fileInputRef.current?.click()} className="border-2 border-dashed border-outline-variant/50 rounded-xl flex flex-col items-center justify-center bg-surface-container-lowest hover:bg-surface-container transition-colors cursor-pointer group aspect-square relative overflow-hidden text-center p-4">
               {formData.image ? (
-                <img src={formData.image} alt="Preview" className="w-full h-full object-cover absolute inset-0" />
+                <img src={getFullImageUrl(formData.image)} alt="Preview" className="w-full h-full object-cover absolute inset-0" />
               ) : (
                 <>
                   <span className="material-symbols-outlined text-4xl text-primary mb-2">upload_file</span>
@@ -450,34 +451,59 @@ export default function FarmerManageProducts() {
           </button>
         </div>
         <div className="p-8 space-y-6 flex-1">
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-              <div>
-                <label className="block text-xs font-bold uppercase tracking-wider text-on-surface-variant mb-2">Product Name</label>
-                <select name="name" value={formData.name} onChange={handleFormChange} className="w-full rounded-xl border border-outline-variant/50 bg-surface-container-lowest h-12 px-4 outline-none font-medium appearance-none">
-                  <option value="" disabled>Select Official Product</option>
-                  {officialProducts.map(op => <option key={op.id} value={op.product_name}>{op.product_name}</option>)}
-                </select>
+          <div className="flex flex-col md:flex-row gap-8">
+            <div className="flex-1 space-y-6">
+              <div className="grid grid-cols-1 gap-4">
+                  <div>
+                    <label className="block text-[10px] font-black uppercase tracking-[0.1em] text-on-surface-variant mb-2 opacity-60">Product Name</label>
+                    <div className="relative">
+                      <select name="name" value={formData.name} onChange={handleFormChange} className="w-full rounded-2xl border border-outline-variant/50 bg-surface-container-lowest h-14 px-5 outline-none font-bold text-on-surface appearance-none focus:border-primary focus:ring-4 focus:ring-primary/5 transition-all">
+                        <option value="" disabled>Select Official Product</option>
+                        {officialProducts.map(op => <option key={op.id} value={op.product_name}>{op.product_name}</option>)}
+                      </select>
+                      <span className="material-symbols-outlined absolute right-4 top-1/2 -translate-y-1/2 text-on-surface-variant pointer-events-none">expand_more</span>
+                    </div>
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-black uppercase tracking-[0.1em] text-on-surface-variant mb-2 opacity-60">Category</label>
+                    <div className="w-full rounded-2xl border border-outline-variant/30 bg-surface-container/50 h-14 px-5 flex items-center font-bold text-on-surface-variant opacity-70">
+                       {categories.find(c => c.id === formData.category)?.name || 'Auto-filled'}
+                    </div>
+                    <p className="mt-2 text-[11px] font-black text-primary flex items-center gap-1">
+                      <span className="material-symbols-outlined text-[14px]">payments</span>
+                      Base Price: {getPriceFromOfficialProduct(formData.name)} DZD/KG
+                    </p>
+                  </div>
               </div>
-              <div>
-                <label className="block text-xs font-bold uppercase tracking-wider text-on-surface-variant mb-2">Category (Auto-selected)</label>
-                <select name="category" value={formData.category} onChange={handleFormChange} disabled className="w-full rounded-xl border border-outline-variant/50 bg-surface-container-lowest h-12 px-4 outline-none font-medium appearance-none opacity-70 cursor-not-allowed">
-                   <option value="" disabled>Auto-filled</option>
-                   {categories.map(cat => <option key={cat.id} value={cat.id}>{cat.name}</option>)}
-                </select>
-                <p className="mt-2 text-xs font-bold text-green-600">Base Price: {getPriceFromOfficialProduct(formData.name)} DZD</p>
+              <div className="grid grid-cols-1 gap-4">
+                <div>
+                  <label className="block text-[10px] font-black uppercase tracking-[0.1em] text-on-surface-variant mb-2 opacity-60">Stock KG</label>
+                  <input type="number" name="quantity" value={formData.quantity} onChange={handleFormChange} placeholder="0" className="w-full rounded-2xl border border-outline-variant/50 bg-surface-container-lowest h-14 px-5 outline-none font-bold text-on-surface focus:border-primary focus:ring-4 focus:ring-primary/5 transition-all" />
+                </div>
               </div>
+            </div>
+
+            <div className="w-full md:w-56 shrink-0">
+              <label className="block text-[10px] font-black uppercase tracking-[0.1em] text-on-surface-variant mb-2 opacity-60">Product Image</label>
+              <div onClick={() => fileInputRef.current?.click()} className="aspect-square rounded-[2rem] border-2 border-dashed border-outline-variant/50 bg-surface-container-lowest overflow-hidden relative cursor-pointer group hover:border-primary transition-all shadow-inner">
+                  {formData.image ? (
+                    <img src={getFullImageUrl(formData.image)} alt="Preview" className="w-full h-full object-cover" />
+                  ) : (
+                    <div className="w-full h-full flex flex-col items-center justify-center p-4">
+                      <span className="material-symbols-outlined text-3xl text-primary/40 mb-2">add_a_photo</span>
+                    </div>
+                  )}
+                  <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
+                    <span className="material-symbols-outlined text-white text-3xl">edit</span>
+                  </div>
+              </div>
+            </div>
           </div>
+
           <div>
-              <label className="block text-xs font-bold uppercase tracking-wider text-on-surface-variant mb-2">Description</label>
-              <textarea name="description" value={formData.description} onChange={handleFormChange} className="w-full rounded-xl border border-outline-variant/50 bg-surface-container-lowest p-4 outline-none resize-none font-medium min-h-[90px]"></textarea>
+              <label className="block text-[10px] font-black uppercase tracking-[0.1em] text-on-surface-variant mb-2 opacity-60">Description</label>
+              <textarea name="description" value={formData.description} onChange={handleFormChange} placeholder="Describe your product..." className="w-full rounded-2xl border border-outline-variant/50 bg-surface-container-lowest p-5 outline-none resize-none font-medium min-h-[120px] text-on-surface focus:border-primary focus:ring-4 focus:ring-primary/5 transition-all"></textarea>
           </div>
-          <div>
-            <label className="block text-xs font-bold uppercase tracking-wider text-on-surface-variant mb-2">Stock KG</label>
-            <input type="number" name="quantity" value={formData.quantity} onChange={handleFormChange} className="w-full rounded-xl border border-outline-variant/50 bg-surface-container-lowest h-12 px-4 outline-none font-medium" />
-          </div>
-          <button onClick={() => fileInputRef.current?.click()} className="w-full px-4 py-4 border-2 border-dashed border-outline-variant/50 rounded-xl text-primary font-bold hover:bg-surface-container transition-colors flex items-center justify-center gap-2">
-              <span className="material-symbols-outlined">upload_file</span> Change Product Image
-          </button>
         </div>
         <div className="px-8 py-5 border-t border-outline-variant/30 flex justify-end gap-3 bg-surface-container-lowest rounded-b-[2rem]">
           <button onClick={() => setEditingProduct(null)} className="px-6 py-2.5 rounded-xl border border-outline-variant/50 font-bold hover:bg-surface-container-high transition-colors text-on-surface-variant">Cancel</button>

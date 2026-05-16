@@ -21,6 +21,7 @@ import {
   getFarmerProducts,
   addFarmerProduct,
   updateFarmerProduct,
+  deleteFarmerProduct,
   getCategories,
   getOfficialProducts,
   fixImageUrl,
@@ -171,6 +172,32 @@ export default function FarmerProductsScreen({ navigation }) {
       setLoading(false);
     }
   };
+  const handleDeleteClick = (productId) => {
+    Alert.alert(
+      'Delete Product',
+      'Are you sure you want to delete this product? This action cannot be undone.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        { 
+          text: 'Delete', 
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              setLoading(true);
+              await deleteFarmerProduct(productId);
+              Alert.alert('Success', 'Product deleted successfully.');
+              fetchProducts();
+            } catch (err) {
+              const errorMsg = err.response?.data?.error || err.message || 'Check connection';
+              console.error('Delete failed:', err);
+              Alert.alert('Error', `Failed to delete product: ${errorMsg}`);
+              setLoading(false);
+            }
+          }
+        },
+      ]
+    );
+  };
 
   const renderItem = ({ item }) => (
     <View style={styles.productCard}>
@@ -190,9 +217,14 @@ export default function FarmerProductsScreen({ navigation }) {
           <Text style={styles.stockText}>Stock: {item.quantity} {item.unit || 'KG'}</Text>
         </View>
       </View>
-      <TouchableOpacity style={styles.editBtn} onPress={() => handleEditClick(item)}>
-        <Ionicons name="create-outline" size={20} color={Colors.primary} />
-      </TouchableOpacity>
+      <View style={styles.actionButtons}>
+        <TouchableOpacity style={styles.editBtn} onPress={() => handleEditClick(item)}>
+          <Ionicons name="create-outline" size={20} color={Colors.primary} />
+        </TouchableOpacity>
+        <TouchableOpacity style={styles.deleteBtn} onPress={() => handleDeleteClick(item.id)}>
+          <Ionicons name="trash-outline" size={20} color="#EF4444" />
+        </TouchableOpacity>
+      </View>
     </View>
   );
 
@@ -472,14 +504,25 @@ const styles = StyleSheet.create({
     color: '#15803D',
   },
   editBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 12,
-    backgroundColor: '#F8FAFC',
+    width: 38,
+    height: 38,
+    borderRadius: 10,
+    backgroundColor: '#F0FDF4',
     justifyContent: 'center',
     alignItems: 'center',
-    borderWidth: 1,
-    borderColor: '#F1F5F9',
+    marginBottom: 8,
+  },
+  deleteBtn: {
+    width: 38,
+    height: 38,
+    borderRadius: 10,
+    backgroundColor: '#FEF2F2',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  actionButtons: {
+    marginLeft: 10,
+    justifyContent: 'center',
   },
   emptyContainer: {
     alignItems: 'center',

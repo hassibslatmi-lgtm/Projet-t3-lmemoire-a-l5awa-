@@ -53,7 +53,7 @@ def delete_category(request, pk):  #hadi tkhali l'admin ydir delete category bsh
     category = get_object_or_404(Category, pk=pk)
     try:
         category.delete()
-        return Response({'message': 'تم الحذف بنجاح'}, status=status.HTTP_204_NO_CONTENT)
+        return Response({'message': 'تم الحذف بنجاح'}, status=status.HTTP_200_OK)
     except ProtectedError:
         return Response({
             'error': 'لا يمكن حذف الصنف لأنه يحتوي على منتجات مرتبطة به. امحِ المنتجات أولاً.'
@@ -98,7 +98,7 @@ def update_official_price(request, pk):
 def delete_official_price(request, pk):
     price = get_object_or_404(OfficialPrice, pk=pk)
     price.delete()
-    return Response({'message': 'تم الحذف بنجاح'}, status=status.HTTP_204_NO_CONTENT)
+    return Response({'message': 'تم الحذف بنجاح'}, status=status.HTTP_200_OK)
 
 @api_view(['GET'])
 @permission_classes([AllowAny])
@@ -176,7 +176,7 @@ def delete_product(request, pk):
     
     product = get_object_or_404(Product, pk=pk, farmer=request.user)
     product.delete()
-    return Response({'message': 'Product deleted successfully'}, status=status.HTTP_204_NO_CONTENT)
+    return Response({'message': 'Product deleted successfully'}, status=status.HTTP_200_OK)
 
 
 

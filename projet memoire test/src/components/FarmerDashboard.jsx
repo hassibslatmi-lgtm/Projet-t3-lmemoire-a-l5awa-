@@ -17,8 +17,11 @@ import {
   updateFarmerProfile,
   getAllAnimals,
   addFarmerProduct,
+  updateFarmerProduct,
+  deleteFarmerProduct,
   getCategories,
-  getOfficialProducts
+  getOfficialProducts,
+  getFarmerProductStats
 } from '../services/api';
 
 const BASE_URL = 'http://127.0.0.1:8000';
@@ -27,6 +30,12 @@ const COLORS = [
   '#2563eb', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6', 
   '#ec4899', '#06b6d4', '#f97316', '#14b8a6', '#6366f1'
 ];
+
+const getImageUrl = (path) => {
+  if (!path) return null;
+  if (path.startsWith('http') || path.startsWith('data:') || path.startsWith('blob:')) return path;
+  return `http://localhost:8000${path}`;
+};
 
 export default function FarmerDashboard() {
   const { t, i18n } = useTranslation();
@@ -48,6 +57,7 @@ export default function FarmerDashboard() {
   
   // Add Product Modal State
   const [showAddProductModal, setShowAddProductModal] = useState(false);
+  const [editingProduct, setEditingProduct] = useState(null);
   const [categories, setCategories] = useState([]);
   const [officialProducts, setOfficialProducts] = useState([]);
   const initialFormState = { name: '', category: '', description: '', quantity: '', image: null, imageFile: null };
@@ -615,6 +625,55 @@ export default function FarmerDashboard() {
     }
   };
 
+  const handleEditClick = (product) => {
+    setEditingProduct(product);
+    setFormData({
+      name: product.name,
+      category: product.category?.id || product.category,
+      description: product.description || '',
+      quantity: product.quantity,
+      image: getImageUrl(product.image),
+      imageFile: null
+    });
+  };
+
+  const handleDeleteClick = async (productId) => {
+    if (!window.confirm("Are you sure you want to delete this product?")) return;
+    
+    try {
+      await deleteFarmerProduct(productId);
+      fetchDashboardData();
+    } catch (err) {
+      alert(err.data?.error || "Delete failed.");
+    }
+  };
+
+  const handleUpdateProduct = async () => {
+    if (!formData.name || !formData.quantity) {
+      alert("Please fill name and quantity.");
+      return;
+    }
+    setIsSubmitting(true);
+    
+    const data = new FormData();
+    data.append('name', formData.name);
+    data.append('category', formData.category);
+    data.append('description', formData.description);
+    data.append('quantity', formData.quantity);
+    if (formData.imageFile) data.append('image', formData.imageFile);
+
+    try {
+      await updateFarmerProduct(editingProduct.id, data);
+      setEditingProduct(null);
+      setFormData(initialFormState);
+      fetchDashboardData();
+    } catch (err) {
+      alert(err.data?.error || "Update failed.");
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
   const handleSendComplaint = async () => {
     if (!complaint.trim() || !complaintSubject.trim()) return;
     try {
@@ -997,6 +1056,7 @@ export default function FarmerDashboard() {
                               <th className="px-6 py-4">Product Name</th>
                               <th className="px-6 py-4">Date Listed</th>
                               <th className="px-6 py-4 text-right">Stock</th>
+                              <th className="px-6 py-4 text-right">Actions</th>
                            </tr>
                         </thead>
                         <tbody className="divide-y divide-outline-variant/20">
@@ -1010,6 +1070,20 @@ export default function FarmerDashboard() {
                                   <td className="px-6 py-4 font-bold text-on-surface">{product.name}</td>
                                   <td className="px-6 py-4 text-sm font-medium">{new Date(product.created_at || Date.now()).toLocaleDateString()}</td>
                                   <td className="px-6 py-4 text-right font-bold">{product.quantity} KG</td>
+                                  <td className="px-6 py-4 text-right space-x-2">
+                                     <button 
+                                       onClick={(e) => { e.stopPropagation(); handleEditClick(product); }}
+                                       className="p-1.5 text-on-surface-variant hover:text-primary transition-colors bg-surface-container-low hover:bg-surface-container-high rounded-lg"
+                                     >
+                                       <span className="material-symbols-outlined text-[18px]">edit</span>
+                                     </button>
+                                     <button 
+                                       onClick={(e) => { e.stopPropagation(); handleDeleteClick(product.id); }}
+                                       className="p-1.5 text-on-surface-variant hover:text-red-600 transition-colors bg-surface-container-low hover:bg-red-50 rounded-lg"
+                                     >
+                                       <span className="material-symbols-outlined text-[18px]">delete</span>
+                                     </button>
+                                  </td>
                                </tr>
                              ))
                            )}
@@ -1237,7 +1311,8 @@ export default function FarmerDashboard() {
                                <th className="px-6 py-4">Product Name</th>
                                <th className="px-6 py-4">Date Listed</th>
                                <th className="px-6 py-4">Status</th>
-                               <th className="px-6 py-4 text-right">Stock</th>
+                               <th className="px-6 py-4">Stock</th>
+                               <th className="px-6 py-4 text-right">Actions</th>
                             </tr>
                          </thead>
                          <tbody className="divide-y divide-outline-variant/20">
@@ -1253,7 +1328,21 @@ export default function FarmerDashboard() {
                                    <td className="px-6 py-4">
                                       <span className="px-2.5 py-1 rounded-md text-[11px] font-bold uppercase bg-green-100 text-green-700">Available</span>
                                    </td>
-                                   <td className="px-6 py-4 text-right font-bold">{product.quantity} KG</td>
+                                   <td className="px-6 py-4 font-bold">{product.quantity} KG</td>
+                                   <td className="px-6 py-4 text-right space-x-2">
+                                      <button 
+                                        onClick={() => handleEditClick(product)}
+                                        className="p-2 text-on-surface-variant hover:text-primary transition-colors bg-surface-container-low hover:bg-surface-container-high rounded-lg"
+                                      >
+                                        <span className="material-symbols-outlined text-[20px]">edit</span>
+                                      </button>
+                                      <button 
+                                        onClick={() => handleDeleteClick(product.id)}
+                                        className="p-2 text-on-surface-variant hover:text-red-600 transition-colors bg-surface-container-low hover:bg-red-50 rounded-lg"
+                                      >
+                                        <span className="material-symbols-outlined text-[20px]">delete</span>
+                                      </button>
+                                   </td>
                                 </tr>
                               ))
                             )}
@@ -1906,6 +1995,81 @@ export default function FarmerDashboard() {
           </div>
         </div>
       )}
+      {/* Edit Product Modal */}
+      {editingProduct && (
+        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/50 backdrop-blur-sm p-4 animate-in fade-in duration-200">
+          <div className="bg-surface w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-[2rem] shadow-2xl flex flex-col border border-outline-variant/20">
+            <div className="px-8 py-5 border-b border-outline-variant/30 flex items-center justify-between sticky top-0 bg-surface/95 backdrop-blur z-20 rounded-t-[2rem]">
+              <h2 className="text-xl font-black text-on-surface flex items-center gap-2">
+                <span className="material-symbols-outlined text-primary">edit_square</span>
+                Edit Product: {editingProduct.name}
+              </h2>
+              <button onClick={() => setEditingProduct(null)} className="p-2 text-on-surface-variant hover:bg-surface-container-high rounded-full transition-colors flex items-center justify-center">
+                <span className="material-symbols-outlined text-lg">close</span>
+              </button>
+            </div>
+            <div className="p-8 space-y-6 flex-1">
+              {/* Image Preview */}
+              <div className="flex justify-center mb-4">
+                <div className="relative group">
+                  <img 
+                    src={formData.image || 'https://via.placeholder.com/150'} 
+                    alt="Preview" 
+                    className="w-40 h-40 object-cover rounded-3xl border-4 border-surface shadow-lg group-hover:scale-[1.02] transition-transform"
+                  />
+                  <button 
+                    onClick={() => fileInputRef.current?.click()}
+                    className="absolute -bottom-2 -right-2 bg-primary text-white p-2 rounded-xl shadow-lg hover:brightness-110 transition-all active:scale-90"
+                  >
+                    <span className="material-symbols-outlined text-sm">photo_camera</span>
+                  </button>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                  <div>
+                    <label className="block text-xs font-bold uppercase tracking-wider text-on-surface-variant mb-2">Product Name</label>
+                    <input 
+                      type="text" 
+                      value={formData.name} 
+                      disabled
+                      className="w-full rounded-xl border border-outline-variant/50 bg-surface-container-low h-12 px-4 outline-none font-medium opacity-70 cursor-not-allowed" 
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold uppercase tracking-wider text-on-surface-variant mb-2">Category</label>
+                    <select name="category" value={formData.category} disabled className="w-full rounded-xl border border-outline-variant/50 bg-surface-container-low h-12 px-4 outline-none font-medium appearance-none opacity-70 cursor-not-allowed">
+                       {categories.map(cat => <option key={cat.id} value={cat.id}>{cat.name}</option>)}
+                    </select>
+                  </div>
+              </div>
+              <div>
+                  <label className="block text-xs font-bold uppercase tracking-wider text-on-surface-variant mb-2">Description</label>
+                  <textarea name="description" value={formData.description} onChange={handleFormChange} className="w-full rounded-xl border border-outline-variant/50 bg-surface-container-lowest p-4 outline-none resize-none font-medium min-h-[90px] focus:border-primary transition-all"></textarea>
+              </div>
+              <div>
+                <label className="block text-xs font-bold uppercase tracking-wider text-on-surface-variant mb-2">Stock KG</label>
+                <div className="relative">
+                  <input type="number" name="quantity" value={formData.quantity} onChange={handleFormChange} className="w-full rounded-xl border border-outline-variant/50 bg-surface-container-lowest h-12 px-4 pr-12 outline-none font-black text-lg focus:border-primary transition-all" />
+                  <span className="absolute right-4 top-1/2 -translate-y-1/2 font-bold text-on-surface-variant/50">KG</span>
+                </div>
+              </div>
+              
+              <input type="file" ref={fileInputRef} className="hidden" onChange={(e) => {
+                const file = e.target.files[0];
+                if (file) setFormData(prev => ({ ...prev, image: URL.createObjectURL(file), imageFile: file }));
+              }} />
+            </div>
+            <div className="px-8 py-6 border-t border-outline-variant/30 flex justify-end gap-3 bg-surface-container-lowest rounded-b-[2rem]">
+              <button onClick={() => setEditingProduct(null)} className="px-6 py-2.5 rounded-xl border border-outline-variant/50 font-bold hover:bg-surface-container-high transition-colors text-on-surface-variant">Cancel</button>
+              <button onClick={handleUpdateProduct} disabled={isSubmitting} className="px-10 py-2.5 bg-primary text-on-primary font-bold rounded-xl shadow-lg shadow-primary/20 hover:brightness-110 transition-all flex items-center gap-2 active:scale-95">
+                  {isSubmitting && <span className="material-symbols-outlined animate-spin text-sm">progress_activity</span>} Update Product
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Order Details Modal */}
       {showOrderDetailsModal && selectedOrder && (
         <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/50 backdrop-blur-sm p-4 animate-in fade-in duration-200">

@@ -165,7 +165,7 @@ export const addFarmerProduct = (formData) => {
 
 export const updateFarmerProduct = (id, formData) => {
     const token = getToken();
-    return fetch(`${BASE_URL}/api/products/${id}/update/`, {
+    return fetch(`${BASE_URL}/api/products/farmer/products/${id}/update/`, {
       method: 'PATCH',
       headers: { 'Authorization': `Token ${token}` },
       body: formData,

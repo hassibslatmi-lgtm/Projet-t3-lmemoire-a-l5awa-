@@ -7,8 +7,10 @@ const BASE_URL = 'http://192.168.1.8:8000';
 
 const api = axios.create({
   baseURL: BASE_URL,
+  timeout: 15000, 
   headers: {
     'Content-Type': 'application/json',
+    'Accept': 'application/json',
   },
 });
 
@@ -23,16 +25,26 @@ export const fixImageUrl = (url) => {
   return url;
 };
 
-// Request interceptor to add the token
+// Improved interceptors with logging
 api.interceptors.request.use(
   async (config) => {
     const token = await AsyncStorage.getItem('userToken');
     if (token) {
       config.headers.Authorization = `Token ${token}`;
     }
+    console.log(`[API] ${config.method?.toUpperCase()} ${config.url}`);
     return config;
   },
   (error) => {
+    console.error('[API Request Error]', error);
+    return Promise.reject(error);
+  }
+);
+
+api.interceptors.response.use(
+  (response) => response,
+  (error) => {
+    console.error(`[API Response Error] ${error.config?.method?.toUpperCase()} ${error.config?.url}:`, error.message);
     return Promise.reject(error);
   }
 );
@@ -175,7 +187,7 @@ export const addFarmerProduct = async (formData) => {
 };
 
 export const updateFarmerProduct = async (id, formData) => {
-  const response = await api.patch(`/api/products/${id}/update/`, formData, {
+  const response = await api.patch(`/api/products/farmer/products/${id}/update/`, formData, {
     headers: {
       'Content-Type': 'multipart/form-data',
     },
