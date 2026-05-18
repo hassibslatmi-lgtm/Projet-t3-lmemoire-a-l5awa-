@@ -31,12 +31,17 @@ def create_order_and_checkout(buyer, product_id, quantity, address, phone):
 
     farmer_user = product.farmer 
     
-    # Get price from official prices
-    price_entry = OfficialPrice.objects.filter(product_name=product.name).first()
-    if not price_entry:
-        raise ValueError(f"Official price for {product.name} not found in system.")
+    # Use the farmer's specific price instead of the official benchmark
+    if product.price is None:
+         # Fallback to official price if farmer hasn't set one, though validation should prevent this
+         price_entry = OfficialPrice.objects.filter(product_name=product.name).first()
+         if not price_entry:
+             raise ValueError(f"Price for {product.name} not found in system.")
+         unit_price = price_entry.price
+    else:
+         unit_price = product.price
     
-    total_price = int(price_entry.price * quantity)
+    total_price = int(unit_price * quantity)
 
     try:
         farm_loc = farmer_user.farmer.farm_location
@@ -60,7 +65,7 @@ def create_order_and_checkout(buyer, product_id, quantity, address, phone):
         order=order, 
         product=product, 
         quantity=quantity, 
-        price_at_purchase=price_entry.price
+        price_at_purchase=unit_price
     )
 
     # 4. تحديث الكمية في المخزن (الخصم)

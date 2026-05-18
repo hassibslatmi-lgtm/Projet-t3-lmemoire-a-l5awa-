@@ -151,7 +151,7 @@ export default function ProductDetailPage() {
             </div>
 
             <p className="text-3xl font-bold text-slate-900 mb-6 flex items-end gap-2">
-              {product.official_price} <span className="text-lg font-medium text-slate-500">DA / Unit</span>
+              {product.price} <span className="text-lg font-medium text-slate-500">DA / Unit</span>
             </p>
             
             <p className="text-lg text-slate-600 mb-8 leading-relaxed">

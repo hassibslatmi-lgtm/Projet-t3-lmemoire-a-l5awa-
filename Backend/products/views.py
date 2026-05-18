@@ -191,7 +191,7 @@ def list_all_products(request):
 
     queryset = Product.objects.all().order_by('-created_at')
     
-    search_query = request.query_params.get('search', None)
+    search_query = request.query_params.get('search') or request.query_params.get('q')
     if search_query:
         queryset = queryset.filter(
             Q(name__icontains=search_query) | 

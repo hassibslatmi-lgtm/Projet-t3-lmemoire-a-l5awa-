@@ -12,30 +12,34 @@ export default function ShopPage() {
   const [searchQuery, setSearchQuery] = useState("");
   const [sortBy, setSortBy] = useState("newest"); // default sort
 
-  useEffect(() => {
-    const fetchAllProducts = async () => {
-      try {
-        const token = getToken();
-        const config = {
-          headers: token ? { 'Authorization': `Token ${token}` } : {}
-        };
-        // Fetch up to 20 products for the 4x5 grid
-        const res = await axios.get('http://127.0.0.1:8000/api/products/search/?limit=20', config);
-        setProducts(res.data);
-      } catch (error) {
-        console.error("Error fetching products:", error);
-      } finally {
-        setLoading(false);
+  const fetchProducts = async (query = '') => {
+    setLoading(true);
+    try {
+      const token = getToken();
+      const config = {
+        headers: token ? { 'Authorization': `Token ${token}` } : {}
+      };
+      // Fetch up to 20 products for the 4x5 grid
+      let url = 'http://127.0.0.1:8000/api/products/search/?limit=20';
+      if (query.trim() !== '') {
+        url += `&search=${encodeURIComponent(query)}`;
       }
-    };
-    fetchAllProducts();
+      const res = await axios.get(url, config);
+      setProducts(res.data);
+    } catch (error) {
+      console.error("Error fetching products:", error);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchProducts();
   }, []);
 
   const handleSearch = (e) => {
     e.preventDefault();
-    if (searchQuery.trim() !== "") {
-      navigate(`/search?search=${encodeURIComponent(searchQuery)}`);
-    }
+    fetchProducts(searchQuery);
   };
 
   const handlePersonaClick = () => {
@@ -57,7 +61,7 @@ export default function ShopPage() {
     if (sortBy === "name") {
       sorted.sort((a, b) => a.name.localeCompare(b.name));
     } else if (sortBy === "price") {
-      sorted.sort((a, b) => parseFloat(a.official_price) - parseFloat(b.official_price));
+      sorted.sort((a, b) => parseFloat(a.price) - parseFloat(b.price));
     } else if (sortBy === "date") {
       // Assuming a 'created_at' or 'id' available, if not, fallback to id
       sorted.sort((a, b) => (b.created_at || b.id) > (a.created_at || a.id) ? 1 : -1);
@@ -83,16 +87,28 @@ export default function ShopPage() {
             <h2 className="text-primary text-xl font-bold leading-tight tracking-[-0.015em]">AgriGov</h2>
           </div>
           <div className="hidden md:flex flex-col min-w-64">
-            <form onSubmit={handleSearch} className="flex w-full flex-1 items-stretch rounded-xl h-10">
+            <form onSubmit={handleSearch} className="flex w-full flex-1 items-stretch rounded-xl h-10 relative">
               <button type="submit" className="text-primary/60 flex border-none bg-primary/5 items-center justify-center pl-4 rounded-l-xl hover:bg-primary/10 transition-colors cursor-pointer">
                 <span className="material-symbols-outlined">search</span>
               </button>
               <input 
-                className="form-input flex w-full min-w-0 flex-1 resize-none overflow-hidden rounded-r-xl text-slate-900 focus:outline-0 focus:ring-1 focus:ring-primary border-none bg-primary/5 h-full placeholder:text-primary/40 px-4 text-base font-normal outline-none" 
+                className="form-input flex w-full min-w-0 flex-1 resize-none overflow-hidden rounded-r-xl text-slate-900 focus:outline-0 focus:ring-1 focus:ring-primary border-none bg-primary/5 h-full placeholder:text-primary/40 pl-4 pr-10 text-base font-normal outline-none" 
                 placeholder="Search for fresh produce..." 
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
               />
+              {searchQuery && (
+                <button 
+                  type="button"
+                  onClick={() => {
+                    setSearchQuery('');
+                    fetchProducts('');
+                  }}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer border-none bg-transparent flex items-center justify-center"
+                >
+                  <span className="material-symbols-outlined text-[18px]">close</span>
+                </button>
+              )}
             </form>
           </div>
         </div>
@@ -189,7 +205,7 @@ export default function ShopPage() {
                         <div className="flex flex-col">
                            <span className="text-xs font-bold text-slate-400 uppercase tracking-wider">Starting From</span>
                            <span className="text-2xl font-black text-primary">
-                             {product.official_price} <span className="text-sm font-bold">DA</span>
+                             {product.price} <span className="text-sm font-bold">DA</span>
                            </span>
                         </div>
                         <button className="bg-primary hover:bg-primary/90 text-white font-bold size-10 rounded-xl transition-all shadow-md flex items-center justify-center active:scale-95">

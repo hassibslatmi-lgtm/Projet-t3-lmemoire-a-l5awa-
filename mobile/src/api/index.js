@@ -3,11 +3,11 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 
 // Replace with your local IP for physical device testing
 // Use 10.0.2.2 for Android Emulator
-const BASE_URL = 'http://192.168.1.8:8000';
+const BASE_URL = 'http://192.168.1.10:8000';
 
 const api = axios.create({
   baseURL: BASE_URL,
-  timeout: 15000, 
+  timeout: 30000, // Increased to 30s for AI processing
   headers: {
     'Content-Type': 'application/json',
     'Accept': 'application/json',
@@ -16,11 +16,8 @@ const api = axios.create({
 
 export const fixImageUrl = (url) => {
   if (!url) return 'https://via.placeholder.com/150';
-  if (url.startsWith('http://127.0.0.1') || url.startsWith('http://localhost')) {
-    return url.replace(/http:\/\/(127\.0\.0\.1|localhost):8000/, BASE_URL);
-  }
-  if (url.startsWith('http://192.168.1.7')) {
-    return url.replace('http://192.168.1.7:8000', BASE_URL);
+  if (url.startsWith('http://127.0.0.1') || url.startsWith('http://localhost') || url.startsWith('http://192.168.1.12') || url.startsWith('http://192.168.1.7')) {
+    return url.replace(/http:\/\/(127\.0\.0\.1|localhost|192\.168\.1\.12|192\.168\.1\.7):8000/, BASE_URL);
   }
   return url;
 };

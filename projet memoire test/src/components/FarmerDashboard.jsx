@@ -60,7 +60,7 @@ export default function FarmerDashboard() {
   const [editingProduct, setEditingProduct] = useState(null);
   const [categories, setCategories] = useState([]);
   const [officialProducts, setOfficialProducts] = useState([]);
-  const initialFormState = { name: '', category: '', description: '', quantity: '', image: null, imageFile: null };
+  const initialFormState = { name: '', category: '', description: '', quantity: '', price: '', image: null, imageFile: null };
   const [formData, setFormData] = useState(initialFormState);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const fileInputRef = React.useRef(null);
@@ -601,16 +601,23 @@ export default function FarmerDashboard() {
   };
 
   const handleSaveProduct = async () => {
-    if (!formData.name || !formData.quantity) {
-      alert("Please fill name and quantity.");
+    if (!formData.name || !formData.quantity || !formData.price) {
+      alert("Please fill name, quantity, and price.");
       return;
     }
+    
+    if (!isPriceValid(formData.price, formData.name)) {
+      alert("Price must be within the 15% official margin.");
+      return;
+    }
+
     setIsSubmitting(true);
     const data = new FormData();
     data.append('name', formData.name);
     data.append('category', formData.category);
     data.append('description', formData.description);
     data.append('quantity', formData.quantity);
+    data.append('price', formData.price);
     if (formData.imageFile) data.append('image', formData.imageFile);
 
     try {
@@ -632,6 +639,7 @@ export default function FarmerDashboard() {
       category: product.category?.id || product.category,
       description: product.description || '',
       quantity: product.quantity,
+      price: product.price || '',
       image: getImageUrl(product.image),
       imageFile: null
     });
@@ -649,10 +657,16 @@ export default function FarmerDashboard() {
   };
 
   const handleUpdateProduct = async () => {
-    if (!formData.name || !formData.quantity) {
-      alert("Please fill name and quantity.");
+    if (!formData.name || !formData.quantity || !formData.price) {
+      alert("Please fill name, quantity, and price.");
       return;
     }
+
+    if (!isPriceValid(formData.price, formData.name)) {
+      alert("Price must be within the 15% official margin.");
+      return;
+    }
+
     setIsSubmitting(true);
     
     const data = new FormData();
@@ -660,6 +674,7 @@ export default function FarmerDashboard() {
     data.append('category', formData.category);
     data.append('description', formData.description);
     data.append('quantity', formData.quantity);
+    data.append('price', formData.price);
     if (formData.imageFile) data.append('image', formData.imageFile);
 
     try {
@@ -710,7 +725,23 @@ export default function FarmerDashboard() {
 
   const getPriceFromOfficialProduct = (productName) => {
     const op = officialProducts.find(o => o.product_name === productName);
-    return op ? op.price : '0.00';
+    return op ? parseFloat(op.price) : 0;
+  };
+
+  const getPriceBounds = (productName) => {
+    const price = getPriceFromOfficialProduct(productName);
+    if (!price) return null;
+    return {
+      min: (price * 0.85).toFixed(2),
+      max: (price * 1.15).toFixed(2)
+    };
+  };
+
+  const isPriceValid = (price, productName) => {
+    const bounds = getPriceBounds(productName);
+    if (!bounds || !price) return true;
+    const p = parseFloat(price);
+    return p >= parseFloat(bounds.min) && p <= parseFloat(bounds.max);
   };
 
   return (
@@ -1978,6 +2009,31 @@ export default function FarmerDashboard() {
                 <label className="block text-xs font-bold uppercase tracking-wider text-on-surface-variant mb-2">Stock KG</label>
                 <input type="number" name="quantity" value={formData.quantity} onChange={handleFormChange} className="w-full rounded-xl border border-outline-variant/50 bg-surface-container-lowest h-12 px-4 outline-none font-medium" />
               </div>
+              <div>
+                <label className="block text-xs font-bold uppercase tracking-wider text-on-surface-variant mb-2">Selling Price (DZD)</label>
+                <input 
+                  type="number" 
+                  name="price" 
+                  value={formData.price} 
+                  onChange={handleFormChange} 
+                  placeholder="Enter your price"
+                  className={`w-full rounded-xl border ${!isPriceValid(formData.price, formData.name) ? 'border-red-500 bg-red-50' : 'border-outline-variant/50 bg-surface-container-lowest'} h-12 px-4 outline-none font-medium transition-all`} 
+                />
+                {formData.name && getPriceBounds(formData.name) && (
+                  <div className="mt-2 flex items-center justify-between">
+                    <p className="text-[10px] font-bold text-on-surface-variant">Allowed range (±15%):</p>
+                    <p className={`text-xs font-black ${!isPriceValid(formData.price, formData.name) ? 'text-red-600' : 'text-primary'}`}>
+                      {getPriceBounds(formData.name).min} - {getPriceBounds(formData.name).max} DZD
+                    </p>
+                  </div>
+                )}
+                {!isPriceValid(formData.price, formData.name) && (
+                  <p className="mt-1 text-[10px] font-bold text-red-600 flex items-center gap-1">
+                    <span className="material-symbols-outlined text-[14px]">error</span>
+                    Price must be within the 15% official margin
+                  </p>
+                )}
+              </div>
               <button onClick={() => fileInputRef.current?.click()} className="w-full px-4 py-4 border-2 border-dashed border-outline-variant/50 rounded-xl text-primary font-bold hover:bg-surface-container transition-colors flex items-center justify-center gap-2">
                   <span className="material-symbols-outlined">upload_file</span> {formData.image ? "Change Product Image" : "Upload Product Image"}
               </button>
@@ -1988,7 +2044,11 @@ export default function FarmerDashboard() {
             </div>
             <div className="px-8 py-5 border-t border-outline-variant/30 flex justify-end gap-3 bg-surface-container-lowest rounded-b-[2rem]">
               <button onClick={() => setShowAddProductModal(false)} className="px-6 py-2.5 rounded-xl border border-outline-variant/50 font-bold hover:bg-surface-container-high transition-colors text-on-surface-variant">Cancel</button>
-              <button onClick={handleSaveProduct} disabled={isSubmitting} className="px-8 py-2.5 bg-primary text-on-primary font-bold rounded-xl shadow-md hover:shadow-lg transition-all flex items-center gap-2">
+              <button 
+                onClick={handleSaveProduct} 
+                disabled={isSubmitting || !isPriceValid(formData.price, formData.name) || !formData.price} 
+                className="px-8 py-2.5 bg-primary text-on-primary font-bold rounded-xl shadow-md hover:shadow-lg transition-all flex items-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
+              >
                   {isSubmitting && <span className="material-symbols-outlined animate-spin text-sm">progress_activity</span>} Save Product
               </button>
             </div>
@@ -2054,6 +2114,33 @@ export default function FarmerDashboard() {
                   <span className="absolute right-4 top-1/2 -translate-y-1/2 font-bold text-on-surface-variant/50">KG</span>
                 </div>
               </div>
+              <div>
+                <label className="block text-xs font-bold uppercase tracking-wider text-on-surface-variant mb-2">Selling Price (DZD)</label>
+                <div className="relative">
+                  <input 
+                    type="number" 
+                    name="price" 
+                    value={formData.price} 
+                    onChange={handleFormChange} 
+                    className={`w-full rounded-xl border ${!isPriceValid(formData.price, formData.name) ? 'border-red-500 bg-red-50' : 'border-outline-variant/50 bg-surface-container-lowest'} h-12 px-4 outline-none font-black text-lg focus:border-primary transition-all`} 
+                  />
+                  <span className="absolute right-4 top-1/2 -translate-y-1/2 font-bold text-on-surface-variant/50">DZD</span>
+                </div>
+                {formData.name && getPriceBounds(formData.name) && (
+                  <div className="mt-2 flex items-center justify-between">
+                    <p className="text-[10px] font-bold text-on-surface-variant">Allowed range (±15%):</p>
+                    <p className={`text-xs font-black ${!isPriceValid(formData.price, formData.name) ? 'text-red-600' : 'text-primary'}`}>
+                      {getPriceBounds(formData.name).min} - {getPriceBounds(formData.name).max} DZD
+                    </p>
+                  </div>
+                )}
+                {!isPriceValid(formData.price, formData.name) && (
+                  <p className="mt-1 text-[10px] font-bold text-red-600 flex items-center gap-1">
+                    <span className="material-symbols-outlined text-[14px]">error</span>
+                    Price must be within the 15% official margin
+                  </p>
+                )}
+              </div>
               
               <input type="file" ref={fileInputRef} className="hidden" onChange={(e) => {
                 const file = e.target.files[0];
@@ -2062,7 +2149,11 @@ export default function FarmerDashboard() {
             </div>
             <div className="px-8 py-6 border-t border-outline-variant/30 flex justify-end gap-3 bg-surface-container-lowest rounded-b-[2rem]">
               <button onClick={() => setEditingProduct(null)} className="px-6 py-2.5 rounded-xl border border-outline-variant/50 font-bold hover:bg-surface-container-high transition-colors text-on-surface-variant">Cancel</button>
-              <button onClick={handleUpdateProduct} disabled={isSubmitting} className="px-10 py-2.5 bg-primary text-on-primary font-bold rounded-xl shadow-lg shadow-primary/20 hover:brightness-110 transition-all flex items-center gap-2 active:scale-95">
+              <button 
+                onClick={handleUpdateProduct} 
+                disabled={isSubmitting || !isPriceValid(formData.price, formData.name) || !formData.price} 
+                className="px-10 py-2.5 bg-primary text-on-primary font-bold rounded-xl shadow-lg shadow-primary/20 hover:brightness-110 transition-all flex items-center gap-2 active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
+              >
                   {isSubmitting && <span className="material-symbols-outlined animate-spin text-sm">progress_activity</span>} Update Product
               </button>
             </div>

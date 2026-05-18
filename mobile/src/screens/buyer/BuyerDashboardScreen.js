@@ -88,7 +88,9 @@ export default function BuyerDashboardScreen({ navigation }) {
       </View>
 
       <View style={styles.searchContainer}>
-        <Ionicons name="search" size={20} color="#94A3B8" style={styles.searchIcon} />
+        <TouchableOpacity onPress={handleSearch}>
+          <Ionicons name="search" size={20} color="#94A3B8" style={styles.searchIcon} />
+        </TouchableOpacity>
         <TextInput
           style={styles.searchInput}
           placeholder="Search for fresh products..."
@@ -97,6 +99,17 @@ export default function BuyerDashboardScreen({ navigation }) {
           onSubmitEditing={handleSearch}
           returnKeyType="search"
         />
+        {searchQuery.length > 0 && (
+          <TouchableOpacity 
+            onPress={() => {
+              setSearchQuery('');
+              fetchProducts('');
+            }}
+            style={{ padding: 4 }}
+          >
+            <Ionicons name="close-circle" size={20} color="#CBD5E1" />
+          </TouchableOpacity>
+        )}
       </View>
 
       {loading && !refreshing ? (

@@ -288,7 +288,7 @@ export default function ChatWidget() {
       const errorMsg = {
         id: (Date.now() + 1).toString(),
         sender: 'bot',
-        text: 'Sorry, I am having trouble connecting to the network right now.',
+        text: 'Connection Failed. Please ensure your computer and phone are on the same Wi-Fi and the backend is running on 192.168.1.8.',
       };
       setMessages(prev => [...prev, errorMsg]);
     } finally {

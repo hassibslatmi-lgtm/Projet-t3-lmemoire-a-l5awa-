@@ -231,7 +231,7 @@ export default function HomePage() {
                   <p className="text-sm text-slate-500 mb-4 line-clamp-2">{product.description}</p>
                   <div className="mt-auto flex items-center justify-between">
                     <span className="text-2xl font-black text-primary">
-                      {product.official_price} <span className="text-xs font-bold text-slate-400">DA</span>
+                      {product.price} <span className="text-xs font-bold text-slate-400">DA</span>
                     </span>
                     <button className="bg-primary text-white font-bold py-2 px-4 rounded-lg hover:bg-primary/90 transition-all text-sm">
                       Details

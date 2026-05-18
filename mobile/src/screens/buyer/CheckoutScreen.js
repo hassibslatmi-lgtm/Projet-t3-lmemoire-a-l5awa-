@@ -21,7 +21,7 @@ export default function CheckoutScreen({ route, navigation }) {
   const [phone, setPhone] = useState('');
   const [loading, setLoading] = useState(false);
 
-  const totalAmount = total_price || (product.price * quantity);
+  const totalAmount = total_price || (parseFloat(product.price || product.official_price || 0) * quantity);
 
   const handlePlaceOrder = async () => {
     if (!address || !phone) {

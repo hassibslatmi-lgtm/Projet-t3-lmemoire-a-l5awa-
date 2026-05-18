@@ -45,7 +45,7 @@ export default function PaymentPage() {
   };
 
   // الحسابات
-  const subtotal = product ? (quantity * product.official_price) : 0;
+  const subtotal = product ? (quantity * product.price) : 0;
   const total = subtotal + shippingFee;
 
   const handleConfirmOrder = async () => {
@@ -176,7 +176,7 @@ export default function PaymentPage() {
                     ></div>
                     <div>
                         <h4 className="font-bold text-slate-800 text-sm">{product.name}</h4>
-                        <p className="text-primary font-medium text-sm mt-1">{product.official_price} <span className="text-slate-400 text-xs">DA per unit</span></p>
+                        <p className="text-primary font-medium text-sm mt-1">{product.price} <span className="text-slate-400 text-xs">DA per unit</span></p>
                     </div>
                 </div>
 

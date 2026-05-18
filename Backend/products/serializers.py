@@ -32,7 +32,6 @@ class ProductSerializer(serializers.ModelSerializer):
     
     # حقل إضافي لجلب السعر الرسمي آلياً من جدول OfficialPrice
     official_price = serializers.SerializerMethodField()
-    price = serializers.SerializerMethodField()
     
     reviews = ProductReviewSerializer(many=True, read_only=True)
 
@@ -40,7 +39,7 @@ class ProductSerializer(serializers.ModelSerializer):
         model = Product
         fields = [
             'id', 'farmer', 'farmer_name', 'category', 'category_name', 
-            'name', 'description', 'quantity', 'image', 'official_price', 'price', 'reviews', 'created_at'
+            'name', 'description', 'quantity', 'price', 'image', 'official_price', 'reviews', 'created_at'
         ]
         read_only_fields = ['farmer']
 
@@ -49,5 +48,20 @@ class ProductSerializer(serializers.ModelSerializer):
         price_entry = OfficialPrice.objects.filter(product_name=obj.name).first()
         return float(price_entry.price) if price_entry else 0
 
-    def get_price(self, obj):
-        return self.get_official_price(obj)
+    def validate_price(self, value):
+        product_name = self.initial_data.get('name')
+        if not product_name and self.instance:
+            product_name = self.instance.name
+            
+        if product_name:
+            official_price_entry = OfficialPrice.objects.filter(product_name=product_name).first()
+            if official_price_entry:
+                official_price = float(official_price_entry.price)
+                min_price = official_price * 0.85
+                max_price = official_price * 1.15
+                
+                if float(value) < min_price or float(value) > max_price:
+                    raise serializers.ValidationError(
+                        f"Price must be within 15% of the official Admin price ({min_price:.2f} - {max_price:.2f} DZD)."
+                    )
+        return value

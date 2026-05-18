@@ -138,7 +138,7 @@ export default function CategoryPage() {
                   <div className="p-5 flex flex-col flex-1">
                     <h3 className="font-bold text-lg text-slate-900 mb-2">{product.name}</h3>
                     <div className="mt-auto flex items-center justify-between">
-                      <p className="text-xl font-black text-primary">{product.official_price} <span className="text-xs uppercase">DA</span></p>
+                      <p className="text-xl font-black text-primary">{product.price} <span className="text-xs uppercase">DA</span></p>
                       <button className="bg-primary/10 text-primary hover:bg-primary hover:text-white font-bold py-2 px-4 rounded-lg transition-all text-xs">
                         View Details
                       </button>

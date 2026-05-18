@@ -45,6 +45,7 @@ export default function FarmerProductsScreen({ navigation }) {
     category: '',
     description: '',
     quantity: '',
+    price: '',
     image: null,
     imageFile: null,
   };
@@ -131,15 +132,37 @@ export default function FarmerProductsScreen({ navigation }) {
       category: product.category,
       description: product.description || '',
       quantity: product.quantity ? product.quantity.toString() : '',
+      price: product.price ? product.price.toString() : '',
       image: fixImageUrl(product.image),
       imageFile: null,
     });
     setView('edit');
   };
 
+  const getPriceBounds = (productName) => {
+    const price = parseFloat(getPriceFromOfficialProduct(productName));
+    if (!price) return null;
+    return {
+      min: (price * 0.85).toFixed(2),
+      max: (price * 1.15).toFixed(2)
+    };
+  };
+
+  const isPriceValid = (price, productName) => {
+    const bounds = getPriceBounds(productName);
+    if (!bounds || !price) return true;
+    const p = parseFloat(price);
+    return p >= parseFloat(bounds.min) && p <= parseFloat(bounds.max);
+  };
+
   const handleSaveOrUpdate = async () => {
-    if (!formData.name || !formData.quantity) {
-      Alert.alert('Validation Error', 'Please fill in product name and stock quantity.');
+    if (!formData.name || !formData.quantity || !formData.price) {
+      Alert.alert('Validation Error', 'Please fill in product name, stock quantity and price.');
+      return;
+    }
+    
+    if (!isPriceValid(formData.price, formData.name)) {
+      Alert.alert('Validation Error', 'Price must be within the 15% official margin.');
       return;
     }
     setLoading(true);
@@ -149,6 +172,7 @@ export default function FarmerProductsScreen({ navigation }) {
     data.append('category', formData.category);
     data.append('description', formData.description);
     data.append('quantity', formData.quantity);
+    data.append('price', formData.price);
     if (formData.imageFile) {
       data.append('image', formData.imageFile);
     }
@@ -207,9 +231,7 @@ export default function FarmerProductsScreen({ navigation }) {
         <Text style={styles.categoryName}>{item.category_name || 'Agri Product'}</Text>
         <View style={styles.priceRow}>
           <Text style={styles.priceText}>
-            {item.official_price && item.official_price !== 'N/A'
-                ? `${item.official_price}`
-                : item.price || 'Price Pending'} DZD
+            {item.price || item.official_price || 'Price Pending'} DZD
           </Text>
           <Text style={styles.unitText}>/ {item.unit || 'KG'}</Text>
         </View>
@@ -316,6 +338,31 @@ export default function FarmerProductsScreen({ navigation }) {
             placeholder="e.g. 50"
           />
 
+          <Text style={styles.label}>Selling Price (DZD)</Text>
+          <TextInput
+            style={[
+              styles.input,
+              !isPriceValid(formData.price, formData.name) && { borderColor: '#EF4444', backgroundColor: '#FEF2F2' }
+            ]}
+            value={formData.price}
+            onChangeText={(val) => setFormData({ ...formData, price: val })}
+            keyboardType="numeric"
+            placeholder="Enter your selling price"
+          />
+          {formData.name && getPriceBounds(formData.name) && (
+            <View style={{ marginTop: 8, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+              <Text style={{ fontSize: 12, fontWeight: '600', color: '#64748B' }}>Allowed range (±15%):</Text>
+              <Text style={{ fontSize: 13, fontWeight: '800', color: !isPriceValid(formData.price, formData.name) ? '#EF4444' : Colors.primary }}>
+                {getPriceBounds(formData.name).min} - {getPriceBounds(formData.name).max} DZD
+              </Text>
+            </View>
+          )}
+          {!isPriceValid(formData.price, formData.name) && (
+            <Text style={{ fontSize: 11, fontWeight: '700', color: '#EF4444', marginTop: 4 }}>
+              ⚠ Price must be within the official margin
+            </Text>
+          )}
+
           <Text style={styles.label}>Description</Text>
           <TextInput
             style={[styles.input, styles.textArea]}
@@ -345,9 +392,12 @@ export default function FarmerProductsScreen({ navigation }) {
 
       <View style={styles.footer}>
         <TouchableOpacity
-          style={[styles.submitBtn, loading && styles.submitBtnDisabled]}
+          style={[
+            styles.submitBtn, 
+            (loading || !isPriceValid(formData.price, formData.name) || !formData.price) && styles.submitBtnDisabled
+          ]}
           onPress={handleSaveOrUpdate}
-          disabled={loading}
+          disabled={loading || !isPriceValid(formData.price, formData.name) || !formData.price}
         >
           {loading ? (
             <ActivityIndicator color="#FFF" />
