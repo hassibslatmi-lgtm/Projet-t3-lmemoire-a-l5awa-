@@ -212,6 +212,21 @@ export const verifyAnimal = (id) =>
 export const getFarmerInventory = () =>
   request('/api/iot/animals/farmer-inventory/');
 
+export const getAnimalByRfid = (rfidTag) =>
+  request(`/api/iot/animals/by-rfid/?rfid_tag=${rfidTag}`);
+
+export const createAnimal = (animalData) =>
+  request('/api/iot/animals/', {
+    method: 'POST',
+    body: JSON.stringify(animalData),
+  });
+
+export const updateAnimalHealth = (id, payload) =>
+  request(`/api/iot/animals/${id}/update-health/`, {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+
 // ── Finance & Expenses (New) ──────────────────────────────────────────────────
 export const getExpenses = () => request('/api/finance/expenses/');
 

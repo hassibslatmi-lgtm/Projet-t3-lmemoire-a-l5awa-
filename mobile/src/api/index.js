@@ -148,6 +148,11 @@ export const registerAnimal = async (animalData) => {
   return response.data;
 };
 
+export const getAnimalByRfid = async (rfidTag) => {
+  const response = await api.get(`/api/iot/animals/by-rfid/?rfid_tag=${rfidTag}`);
+  return response.data;
+};
+
 // --- Farmer API Endpoints ---
 export const getFarmerStats = async () => {
   const response = await api.get('/api/orders/farmer-stats/');

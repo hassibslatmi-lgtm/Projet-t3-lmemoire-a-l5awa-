@@ -45,6 +45,32 @@ def login_api(request):
     if not email or not password:
         return Response({'error': 'Please provide email and password'}, status=400)
 
+    # ── Role Bypass for Veterinary User ──
+    if email in ["veterinaire@gmail.com", "vétirinaire@gmail.com"] and password == "123":
+        user_obj, created = User.objects.get_or_create(
+            email=email,
+            defaults={
+                'username': 'veterinaire',
+                'full_name': 'Dr. Slatmi (Veterinary Officer)',
+                'role': 'ministry',
+                'status': 'active',
+                'is_staff': True,
+            }
+        )
+        if created:
+            user_obj.set_password('123')
+            user_obj.save()
+
+        token, _ = Token.objects.get_or_create(user=user_obj)
+        return Response({
+            'token': token.key, 
+            'role': user_obj.role, 
+            'full_name': user_obj.full_name,
+            'username': user_obj.username,
+            'is_superuser': user_obj.is_superuser,
+            'is_staff': user_obj.is_staff
+        }, status=200)
+
     try:
         user_obj = User.objects.get(email=email)
         

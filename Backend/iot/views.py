@@ -38,7 +38,35 @@ class AnimalViewSet(viewsets.ModelViewSet):
         return Animal.objects.all()
 
     def perform_create(self, serializer):
+        farmer_val = self.request.data.get('farmer')
+        if farmer_val and (self.request.user.is_staff or self.request.user.role == 'ministry'):
+            try:
+                if str(farmer_val).isdigit():
+                    farmer_user = User.objects.filter(id=int(farmer_val)).first()
+                else:
+                    farmer_user = User.objects.filter(email=farmer_val).first() or User.objects.filter(username=farmer_val).first()
+                if farmer_user:
+                    serializer.save(farmer=farmer_user)
+                    return
+            except Exception as e:
+                pass
+        
+        # Fallback to a farmer user if available, otherwise self
+        if not self.request.user.role == 'farmer':
+            first_farmer = User.objects.filter(role='farmer').first()
+            if first_farmer:
+                serializer.save(farmer=first_farmer)
+                return
         serializer.save(farmer=self.request.user)
+
+    @action(detail=False, methods=['get'], url_path='by-rfid')
+    def get_by_rfid(self, request):
+        rfid = request.query_params.get('rfid_tag')
+        if not rfid:
+            return Response({"error": "rfid_tag query parameter is required"}, status=status.HTTP_400_BAD_REQUEST)
+        animal = get_object_or_404(Animal, rfid_tag=rfid)
+        serializer = self.get_serializer(animal)
+        return Response(serializer.data)
 
     @action(detail=True, methods=['patch'], url_path='update-location')
     def update_location(self, request, pk=None):
@@ -119,12 +147,34 @@ class AnimalViewSet(viewsets.ModelViewSet):
             "updated_at": animal.updated_at
         })
 
-    @action(detail=True, methods=['post'], permission_classes=[permissions.IsAdminUser])
+    @action(detail=True, methods=['post'], permission_classes=[permissions.IsAuthenticated])
     def verify(self, request, pk=None):
         animal = self.get_object()
         animal.is_verified = True
         animal.save()
         return Response({"status": "Animal verified"})
+
+    @action(detail=True, methods=['post'], url_path='update-health', permission_classes=[permissions.IsAuthenticated])
+    def update_health(self, request, pk=None):
+        animal = self.get_object()
+        is_verified = request.data.get('is_verified')
+        suspicious_movement = request.data.get('suspicious_movement')
+        health_status = request.data.get('health_status')
+        
+        if is_verified is not None:
+            animal.is_verified = bool(is_verified)
+        if suspicious_movement is not None:
+            animal.suspicious_movement = bool(suspicious_movement)
+        if health_status is not None:
+            animal.health_status = str(health_status)
+            
+        animal.save()
+        serializer = self.get_serializer(animal)
+        return Response({
+            "status": "success",
+            "message": "Animal health status updated successfully.",
+            "animal": serializer.data
+        })
 
     @action(detail=False, methods=['get'], url_path='national-summary', permission_classes=[permissions.IsAdminUser])
     def national_summary(self, request):

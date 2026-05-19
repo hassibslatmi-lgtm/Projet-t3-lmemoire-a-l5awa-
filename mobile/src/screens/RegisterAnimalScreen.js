@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   View,
   Text,
@@ -15,9 +15,9 @@ import { Ionicons } from '@expo/vector-icons';
 import { Colors } from '../theme/colors';
 import { registerAnimal } from '../api';
 
-export default function RegisterAnimalScreen({ navigation }) {
+export default function RegisterAnimalScreen({ navigation, route }) {
   const [formData, setFormData] = useState({
-    rfid_tag: '',
+    rfid_tag: route.params?.prefilledRfid || '',
     internal_id: '',
     species: 'Cow',
     breed: '',
@@ -25,6 +25,12 @@ export default function RegisterAnimalScreen({ navigation }) {
     birth_date: new Date().toISOString().split('T')[0], // YYYY-MM-DD
   });
   const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    if (route.params?.prefilledRfid) {
+      setFormData(prev => ({ ...prev, rfid_tag: route.params.prefilledRfid }));
+    }
+  }, [route.params?.prefilledRfid]);
 
   const speciesOptions = ['Cow', 'Sheep', 'Goat'];
 

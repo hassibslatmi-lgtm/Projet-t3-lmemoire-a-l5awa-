@@ -3,6 +3,7 @@ import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import LoginPage from './components/LoginPage';
 import SignupPage from './components/SignupPage';
 import AdminDashboard from './components/AdminDashboard';
+import VeterinaryDashboard from './components/VeterinaryDashboard';
 import FarmerManageProfile from './components/FarmerManageProfile';
 import FarmerManageProducts from './components/FarmerManageProducts';
 import FarmerDashboard from './components/FarmerDashboard';
@@ -35,6 +36,7 @@ function App() {
         <Route path="/login" element={<LoginPage />} />
         <Route path="/signup" element={<SignupPage />} />
         <Route path="/admin" element={<AdminDashboard />} />
+        <Route path="/veterinary/dashboard" element={<VeterinaryDashboard />} />
         {/* Oversight is now a tab within AdminDashboard */}
         <Route path="/farmer/profile" element={<Navigate to="/farmer/dashboard" state={{ section: 'profile' }} replace />} />
         <Route path="/farmer/products" element={<Navigate to="/farmer/dashboard" state={{ section: 'products' }} replace />} />

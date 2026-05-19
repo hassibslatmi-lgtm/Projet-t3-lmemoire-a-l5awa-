@@ -25,8 +25,10 @@ export default function LoginPage() {
 
       console.log("Login Success, Role:", data.role);
 
-      // ── التوجيه حسب النوع (Role) ──────────────────────────────────────────
-      if (data.role === 'ministry' || data.is_superuser === true) {
+      if (data.role === 'ministry') {
+        navigate('/veterinary/dashboard');
+      }
+      else if (data.is_superuser === true) {
         navigate('/admin');
       } 
       else if (data.role === 'farmer') {

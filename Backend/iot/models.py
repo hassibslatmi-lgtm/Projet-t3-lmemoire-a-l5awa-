@@ -24,6 +24,13 @@ class Animal(models.Model):
     is_verified = models.BooleanField(default=False)
     suspicious_movement = models.BooleanField(default=False)
     
+    HEALTH_CHOICES = [
+        ('Healthy', 'Healthy'),
+        ('Sick', 'Sick'),
+        ('Quarantine', 'Quarantine'),
+    ]
+    health_status = models.CharField(max_length=20, choices=HEALTH_CHOICES, default='Healthy')
+    
     farmer = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='animals')
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
